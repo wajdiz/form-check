@@ -2,11 +2,31 @@
 
 A camera coach for strength training that runs in the phone browser: https://wajdiz.github.io/form-check/
 
-- Counts reps and corrects form out loud, from a side or front view
-- Guided programs with set targets and rest timers, plus a build-your-own program
-- Targets, tempo and coaching style adapt to each person's goal and level
-- Progress tab with form trend, weekly reps, best sets and a spreadsheet export
-- Several people can keep separate profiles on one phone (useful for trainers)
-- Optional sign-in with an Atlas account and optional face check
+- Counts reps, including short ones, and corrects form out loud from a side or front view
+- Scores only what the camera can see, and lists what it could not judge
+- Per-rep report with replay, best and weakest rep, left/right comparison and tracking confidence
+- Guided programs with set targets, rest timers and effort-based load advice
+- Analysis of a recorded video, and a mode that guesses the movement pattern
+- About 210 exercises. Variants share the checks of their base movement, and the app says which
+- Links and QR codes for single exercises and whole workouts (for gyms and trainers)
+- Several people can keep separate profiles on one phone
+- Optional: sign-in with an Atlas account, face check, voice commands, 3D joint angles
 
 Video is analysed on the device and is never uploaded. The app is a training aid, not medical advice.
+
+## Code
+
+- `index.html`: page markup
+- `css/app.css`: styles
+- `js/data.js`: exercises, reference figures, programs, categories
+- `js/pose.js`: pose maths, rep scoring and the movement guesser (pure functions)
+- `js/app.js`: camera, workout engine, coaching, screens
+
+No build step. Serve the folder with any static server.
+
+## Tests
+
+- `npm test`: unit tests for the data and the pose and scoring maths (Node 20 or later)
+- `npm run serve`, then `npm run test:e2e` in another terminal: browser test with a fake camera and simulated poses (needs Python Playwright, Chrome and ffmpeg)
+
+Not yet validated against real people or expert ratings.
