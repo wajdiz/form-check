@@ -613,6 +613,16 @@ function unlockVoice(){
   const u=new SpeechSynthesisUtterance(" "); u.volume=0;
   speechSynthesis.speak(u);
 }
+/* Speaks a live form correction while the set is running. Throttled so it does not repeat every frame or talk over itself. */
+let liveLast={text:"",at:0};
+function liveSpeak(text){
+  if(!state.voice || !("speechSynthesis" in window)) return;
+  const now=performance.now();
+  if(text===liveLast.text && now-liveLast.at<12000) return;
+  if(now-liveLast.at<4000 || speechSynthesis.speaking) return;
+  liveLast={text, at:now};
+  say(text);
+}
 function say(t){
   if(!state.voice || !("speechSynthesis" in window)) return;
   speechSynthesis.cancel();
@@ -688,7 +698,7 @@ function onResults(res){
   draw(pn,bad);
   recordFrame(pn,bad,prog);
   if(state.phase==="work" && ex.release(v)) finishRep();
-  if(live) setCue(live.text,"warn");
+  if(live){ setCue(live.text,"warn"); liveSpeak(live.text); }
   else if(state.phase==="work") setCue("Good so far. Come back to the start.","good");
   else setCue("Start the movement when you are ready.","");
 }
