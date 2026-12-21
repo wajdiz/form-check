@@ -481,7 +481,7 @@ function loop(){
   const video=$("video");
   state.tick++;
   if(state.faceOn && state.tick%15===0) checkFace();
-  if(!state.paused && video.readyState>=2){
+  if(!state.paused && !tour.on && video.readyState>=2){
     try{ onResults(state.landmarker.detectForVideo(video, performance.now())); }
     catch(e){ /* skip this frame */ }
   }
@@ -517,6 +517,8 @@ async function startSession(plan,title,opt={}){
   catch(e){ stopStream(); showScreen("app"); toast("Camera access was blocked. Allow the camera for this site in your browser settings, then try again.", true); return; }
   $("loading").hidden=true;
   state.running=true;
+  ensureGuard();
+  autoTour("workout");
   const st=state.plan[0];
   setCue("Get in position.","");
   startListening();
@@ -675,12 +677,173 @@ function showScreen(id){
   if(id!=="app") $("toast").hidden=true;
   document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("active", s.id===id));
 }
-function showTab(name){
+/* ---------- navigation: sections, back button and the phone's back gesture ---------- */
+const TABNAME={train:"Train", programs:"Programs", progress:"Progress", coach:"Profile", help:"Help"};
+const nav={tab:"train", stack:[], guard:false};
+/* One extra history entry is kept so the phone's back gesture lands in the app, which then goes back one step itself. */
+function ensureGuard(){ if(!nav.guard){ history.pushState({fc:1},""); nav.guard=true; } }
+function showTab(name,opt={}){
+  if(!opt.back && nav.tab!==name){ nav.stack.push(nav.tab); if(nav.stack.length>20) nav.stack.shift(); }
+  nav.tab=name;
   document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on", t.id==="tab-"+name));
   document.querySelectorAll(".tabs button").forEach(b=>b.setAttribute("aria-selected", String(b.dataset.tab===name)));
+  const prev=nav.stack[nav.stack.length-1];
+  $("navBack").hidden=!prev;
+  if(prev){ $("navBack").textContent=TABNAME[prev]; $("navBack").setAttribute("aria-label","Back to "+TABNAME[prev]); }
+  $("helpBtn").hidden = name==="help";
   window.scrollTo(0,0);
   renderAll();
+  ensureGuard();
+  autoTour(name);
 }
+/* Goes back one step. Returns false when there is nowhere left to go inside the app. */
+function goBack(){
+  if(tour.on){ endTour(); return true; }
+  if(!$("qrBack").hidden){ $("qrBack").hidden=true; return true; }
+  if(!$("sheetBack").hidden){ keepWeight(); closeSheet(); return true; }
+  const scr=document.querySelector(".screen.active").id;
+  if(scr==="active"){
+    if(state.running && !state.paused){ pauseWorkout(); toast("Workout paused. Tap Resume, or Finish workout to see your report.", true); }
+    return true;
+  }
+  if(scr==="summary"){ $("againBtn").click(); return true; }
+  if(scr==="login"){ enterApp(); return true; }
+  if(scr==="app"){
+    if(nav.stack.length){ showTab(nav.stack.pop(),{back:true}); return true; }
+    if(nav.tab!=="train"){ showTab("train",{back:true}); return true; }
+  }
+  return false;
+}
+window.addEventListener("popstate", ()=>{
+  nav.guard=false;
+  if(goBack()) ensureGuard();
+});
+
+/* ---------- guided tours ---------- */
+const TOURS={
+  welcome:[
+    {title:"Welcome to Form check", text:"Your phone's camera watches you train, counts your reps and tells you how to fix your form, out loud. This tour takes about a minute. Skip it any time; Help can replay it."},
+    {sel:".tabs", title:"Four sections", text:"Train: start a workout or a single exercise. Programs: guided workouts. Progress: your history. Profile: your goal and how the coach works. Tap a section to switch."},
+    {sel:"#helpBtn", title:"Help is always here", text:"Guides, camera tips, fixes for common problems, and these tours. The back gesture on your phone also works: it takes you to where you were."},
+    {sel:"#whoBtn", title:"Your profile", text:"Who is training, your goal and your coach settings. Trainers can add one profile per client here."},
+    {sel:"#pickBox", title:"The quickest start", text:"The coach's pick is a workout chosen for your goal. Tap Start, allow the camera, prop the phone about 2 metres away, and step into view."},
+    {sel:".helpq", title:"Lost? Tap the question mark", text:"Every section has one. It runs a short tour of that section. That's it, you're ready to train."}
+  ],
+  train:[
+    {sel:"#trainStats", title:"Your week", text:"Sessions, streak, reps and your recent form score."},
+    {sel:"#pickBox", title:"Coach's pick", text:"A workout picked for your goal and where you train. It changes from session to session."},
+    {sel:"#autoBtn", title:"Not sure what to pick?", text:"Detect my exercise watches your first reps and names the movement. Analyse a video scores a clip you recorded earlier."},
+    {sel:"#search", title:"Find an exercise", text:"Search by name, body area or equipment, for example \"row\" or \"no equipment\"."},
+    {sel:"#eqChips", title:"Filters", text:"Narrow the list by body area, equipment, or plate. Plate 1 marks the most effective moves for most goals."},
+    {sel:"#exList .exrow", title:"Open an exercise", text:"Shows how to do it, your targets and your last result. From there you can start it, add it to your program, analyse a video or get a QR code."}
+  ],
+  programs:[
+    {sel:"#progList .panel", title:"My program", text:"Your own workout. Add exercises from the Train tab. You can send it to someone as a link or QR code."},
+    {sel:"#progList .panel:nth-child(2)", title:"Guided programs", text:"The coach takes you through each exercise in order, ends each set at your target, and times your rest. Sets and reps follow your goal."}
+  ],
+  progress:[
+    {sel:"#progStats", title:"Your numbers", text:"Sessions and reps this week, your streak and your average form score."},
+    {sel:"#weekBars", title:"Last 7 days", text:"Reps per day, so you can see how regular you are."},
+    {sel:"#histBody .panel", title:"Per exercise", text:"Each session with reps, load and form. A yellow tag marks your best set."},
+    {sel:"#csvBtn", title:"Take it with you", text:"Download your history as a spreadsheet file."}
+  ],
+  coach:[
+    {sel:"#whoBox", title:"Who is training", text:"Your name, other people on this phone, and sign-in. Each person keeps their own history."},
+    {sel:"#cGoal", title:"Your plan", text:"Goal and experience set your sets, reps, rest and how slowly each rep should go. Change them any time."},
+    {sel:"#cStyle", title:"How the coach talks", text:"Encouraging, direct or quiet. Pick the voice and test it here. On iPhone, check the silent switch if you hear nothing."},
+    {sel:"#cRange", title:"What the coach checks", text:"Full range pushes you to full depth. My own range judges you against your best reps. Comfortable range checks posture only."},
+    {sel:"#cFace", title:"Optional extras", text:"Rest automatically, tempo, face check, voice commands and 3D angles. Each one says what it does."}
+  ],
+  workout:[
+    {title:"Your first workout", text:"Prop the phone about 2 metres away so your whole body fits. The coach counts and speaks. This tour holds the count until you finish it."},
+    {sel:"#counter", title:"Rep counter", text:"Reps done out of your target, and which set you're on. A rep counts when you come back to the start."},
+    {sel:"#cue", title:"Live coaching", text:"What to fix right now, then a verdict on each rep. Yellow means a correction, green means good."},
+    {sel:".rom", title:"Range bar", text:"How far through the movement you are. Fill it every rep."},
+    {sel:"#finishSet", title:"End set", text:"Ends the set early and starts your rest timer. With Rest automatically on, this happens by itself at your target."},
+    {sel:"#pauseBtn", title:"Pause", text:"Holds your count and the rest timer. Leaving the app or using the back gesture also pauses."},
+    {sel:"#switchCam", title:"Camera and view", text:"Flip camera, zoom out to fit your whole body, switch the voice, or show the position to aim for."},
+    {sel:"#stopBtn", title:"Finish", text:"Ends the workout and opens your report. Start moving when you're ready."}
+  ],
+  summary:[
+    {sel:".score", title:"Technique score", text:"The share of checks your reps passed. Things the camera could not see are left out, not guessed."},
+    {sel:"#sumBody .dose", title:"What was measured", text:"Range, posture, tempo, left and right balance, consistency and how well you were tracked."},
+    {sel:"#sumBody details", title:"Every rep", text:"Open a set to see each rep's score. Tap one to watch it in the skeleton replay, or compare your best and weakest rep."},
+    {sel:"#sumBody .note", title:"Next time", text:"What to change for your next session, based on your form and how many reps you had left."},
+    {sel:"#againBtn", title:"Done", text:"Back to the app. This session is saved in Progress."}
+  ]
+};
+const tour={on:false, name:"", steps:[], i:0, el:null};
+function toursSeen(){ return ls.get("formcheck-tours",{}); }
+function markSeen(...names){ const t=toursSeen(); for(const n of names) t[n]=true; ls.set("formcheck-tours",t); }
+function autoToursOn(){ return ls.get("formcheck-autotours",true); }
+function autoTour(name){
+  if(!TOURS[name] || tour.on || !autoToursOn() || toursSeen()[name]) return;
+  if(name!=="welcome" && name!=="workout" && name!=="summary" && !toursSeen().welcome) return;
+  setTimeout(()=>{ if(!tour.on && !toursSeen()[name]) runTour(name); }, 450);
+}
+function visible(el){ if(!el) return false; const r=el.getBoundingClientRect(); return r.width>0 && r.height>0; }
+function runTour(name){
+  const steps=TOURS[name].filter(st=>!st.sel || visible(document.querySelector(st.sel)));
+  if(!steps.length) return;
+  if(!$("sheetBack").hidden){ keepWeight(); closeSheet(); }
+  tour.on=true; tour.name=name; tour.steps=steps; tour.i=0;
+  $("tour").hidden=false;
+  ensureGuard();
+  showStep();
+}
+function showStep(){
+  const st=tour.steps[tour.i], el=st.sel ? document.querySelector(st.sel) : null;
+  tour.el=el;
+  $("tStep").textContent=`${tour.i+1} of ${tour.steps.length}`;
+  $("tTitle").textContent=st.title; $("tText").textContent=st.text;
+  $("tPrev").hidden=tour.i===0;
+  $("tNext").textContent = tour.i===tour.steps.length-1 ? "Done" : "Next";
+  $("tSkip").hidden = tour.i===tour.steps.length-1;
+  if(el && !el.closest(".tabs,.hud-top,.hud-bottom,.counter,.rom")) el.scrollIntoView({block:"center"});
+  requestAnimationFrame(placeTour);
+  $("tNext").focus({preventScroll:true});
+}
+function placeTour(){
+  if(!tour.on) return;
+  const spot=$("tSpot"), card=$("tCard"), el=tour.el, vh=innerHeight;
+  if(!el || !visible(el)){
+    spot.className="tspot none"; spot.removeAttribute("style");
+    card.style.top=Math.max(12,(vh-card.offsetHeight)/2)+"px"; return;
+  }
+  const r=el.getBoundingClientRect(), pad=6;
+  spot.className="tspot";
+  Object.assign(spot.style,{left:(r.left-pad)+"px", top:(r.top-pad)+"px", width:(r.width+pad*2)+"px", height:(r.height+pad*2)+"px"});
+  const h=card.offsetHeight, below=r.bottom+pad+12, above=r.top-pad-12-h;
+  card.style.top = (below+h<=vh-8 ? below : above>=8 ? above : Math.max(8,vh-h-8))+"px";
+}
+function nextStep(d){
+  const n=tour.i+d;
+  if(n<0) return;
+  if(n>=tour.steps.length){ endTour(); return; }
+  tour.i=n; showStep();
+}
+function endTour(){
+  if(!tour.on) return;
+  tour.on=false; $("tour").hidden=true;
+  markSeen(tour.name, ...(tour.name==="welcome" ? ["train"] : []));
+  if(tour.name==="workout") setCue("Start when you are ready.","");
+}
+$("tNext").addEventListener("click", ()=>nextStep(1));
+$("tPrev").addEventListener("click", ()=>nextStep(-1));
+$("tSkip").addEventListener("click", endTour);
+document.addEventListener("keydown", e=>{
+  if(!tour.on) return;
+  if(e.key==="Escape") endTour();
+  else if(e.key==="ArrowRight") nextStep(1);
+  else if(e.key==="ArrowLeft") nextStep(-1);
+});
+addEventListener("resize", ()=>requestAnimationFrame(placeTour));
+addEventListener("scroll", ()=>requestAnimationFrame(placeTour), {passive:true});
+document.addEventListener("click", e=>{
+  const b=e.target.closest("[data-tour]"); if(!b || b.closest("#tour")) return;
+  if(b.dataset.go){ showTab(b.dataset.go); markSeen(b.dataset.go); }
+  setTimeout(()=>runTour(b.dataset.tour), 60);
+});
 function enterApp(){
   if(!coach().onboarded){
     const n=personName();
@@ -690,6 +853,8 @@ function enterApp(){
   }
   flt.eq = coach().place==="home" ? "Bodyweight" : "";
   showScreen("app"); renderAll();
+  ensureGuard();
+  if(!state.linkEx && !state.shared) autoTour("welcome");
   if(state.linkEx){ const k=state.linkEx; state.linkEx=null; showTab("train"); openSheet(k); }
 }
 
@@ -849,7 +1014,7 @@ function renderWho(){
   const n=personName(), c=coach();
   $("whoAv").textContent=(n==="Me"?"?":n).trim().charAt(0).toUpperCase();
   $("whoName").textContent = n==="Me" ? "Your profile" : n;
-  $("whoSub").textContent = state.user ? "Signed in. Profile and settings" : "Profile, settings, sign in";
+  $("whoSub").textContent = state.user ? "Signed in" : "Profile";
 }
 function renderAll(){
   renderWho();
@@ -857,6 +1022,7 @@ function renderAll(){
   if(on==="tab-train") renderTrain();
   else if(on==="tab-programs") renderPrograms();
   else if(on==="tab-progress") renderProgress();
+  else if(on==="tab-help") $("autoTours").checked=autoToursOn();
   else renderCoach();
 }
 
@@ -1057,6 +1223,7 @@ function showSummary(){
   state.shareText=`Form check, ${new Date().toLocaleDateString()}\n${state.title||"Workout"}: ${total} reps, technique ${overall===null?"-":overall+"%"}\n`+
     entries.map(e=>`${e.exercise}: ${e.sets.join(", ")} reps${e.weight?` at ${e.weight} kg`:""}, technique ${e.form===null?"-":e.form+"%"}`).join("\n");
   saveHistory(entries);
+  autoTour("summary");
 }
 
 /* ---------- events ---------- */
@@ -1110,6 +1277,11 @@ $("sharedBox").addEventListener("click", onProg);
 $("progList").addEventListener("click", onProg);
 
 $("whoBtn").addEventListener("click", ()=>showTab("coach"));
+$("helpBtn").addEventListener("click", ()=>showTab("help"));
+$("navBack").addEventListener("click", goBack);
+$("wHelp").addEventListener("click", ()=>runTour("workout"));
+$("autoTours").addEventListener("change", e=>ls.set("formcheck-autotours", e.target.checked));
+$("resetTours").addEventListener("click", ()=>{ ls.set("formcheck-tours",{}); ls.set("formcheck-autotours",true); $("autoTours").checked=true; toast("Tours will show again as you open each section."); });
 $("stopBtn").addEventListener("click", stopWorkout);
 $("pauseBtn").addEventListener("click", pauseWorkout);
 $("restPause").addEventListener("click", pauseWorkout);
@@ -1161,7 +1333,7 @@ $("refBtn").addEventListener("click", e=>{
   e.currentTarget.textContent = box.hidden ? "Show position" : "Hide position";
 });
 
-$("againBtn").addEventListener("click", ()=>{ stopPlay(); showScreen("app"); renderAll(); });
+$("againBtn").addEventListener("click", ()=>{ stopPlay(); showScreen("app"); renderAll(); ensureGuard(); });
 $("sumProfile").addEventListener("click", ()=>{ stopPlay(); showScreen("app"); showTab("coach"); });
 $("shareBtn").addEventListener("click", async ()=>{
   try{
@@ -1230,6 +1402,7 @@ $("oDone").addEventListener("click", ()=>{
     const ps=people(), me=ps.find(p=>p.id===pid()); me.name=name; ls.set("formcheck-people",ps);
   }
   setCoach({goal:$("oGoal").value, level:$("oLevel").value, place:$("oPlace").value, onboarded:true});
+  if(!$("oTour").checked) ls.set("formcheck-autotours", false);
   enterApp();
 });
 

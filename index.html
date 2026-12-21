@@ -18,7 +18,8 @@
     <label class="field">Main goal<select id="oGoal"></select></label>
     <label class="field">Experience<select id="oLevel"></select></label>
     <label class="field">Where you train<select id="oPlace"></select></label>
-    <button class="btn primary wide" id="oDone">Start training</button>
+    <label class="check"><input type="checkbox" id="oTour" checked><span>Show me around after this<small>A one-minute tour of the app. You can replay it from Help.</small></span></label>
+    <button class="btn primary wide" id="oDone" style="margin-top:14px">Start training</button>
   </div>
 </section>
 
@@ -46,11 +47,14 @@
 <section id="app" class="screen">
   <div class="wrap">
     <div class="topbar">
-      <span class="brand">Form check</span>
+      <button class="navback" id="navBack" hidden></button>
+      <span class="brand" id="brand">Form check</span>
+      <button class="helpbtn" id="helpBtn" aria-label="Help and guides">Help</button>
       <button class="who" id="whoBtn" aria-label="Open your profile and settings"><span class="av" id="whoAv"></span><span><b id="whoName"></b><small id="whoSub"></small></span></button>
     </div>
     <div class="tab on" id="tab-train">
-      <h1 id="hello">Train</h1>
+      <div class="secthead"><h1 id="hello">Train</h1><button class="helpq" data-tour="train" aria-label="Show how this section works">?</button></div>
+      <p class="muted intro">Pick a workout or a single exercise, prop your phone about 2 metres away, and start.</p>
       <div class="stats" id="trainStats"></div>
       <div id="sharedBox"></div>
       <div id="pickBox"></div>
@@ -70,13 +74,14 @@
     </div>
 
     <div class="tab" id="tab-programs">
-      <h1>Programs</h1>
+      <div class="secthead"><h1>Programs</h1><button class="helpq" data-tour="programs" aria-label="Show how this section works">?</button></div>
       <p class="muted" style="margin-top:8px">Guided workouts. The coach moves you through each exercise, counts sets and times your rest. Sets and reps follow your goal.</p>
       <div id="progList"></div>
     </div>
 
     <div class="tab" id="tab-progress">
-      <h1>Progress</h1>
+      <div class="secthead"><h1>Progress</h1><button class="helpq" data-tour="progress" aria-label="Show how this section works">?</button></div>
+      <p class="muted intro">Your sessions, form trend and best sets. Everything is saved on this phone.</p>
       <div class="stats" id="progStats"></div>
       <div class="panel">
         <h3>Reps in the last 7 days</h3>
@@ -87,7 +92,7 @@
     </div>
 
     <div class="tab" id="tab-coach">
-      <h1>Profile and coach</h1>
+      <div class="secthead"><h1>Profile and coach</h1><button class="helpq" data-tour="coach" aria-label="Show how this section works">?</button></div>
       <p class="muted" style="margin-top:8px">Everything about you and how the coach works is on this page. Changes save as you make them.</p>
       <div class="panel" style="margin-top:14px">
         <h3>Your profile</h3>
@@ -133,6 +138,67 @@
         <p class="muted small" style="margin:0">Video is analysed on this phone and never uploaded. The app judges body position, not the load. It is a training aid, not medical advice.</p>
       </div>
     </div>
+    <div class="tab" id="tab-help">
+      <div class="secthead"><h1>Help</h1></div>
+      <p class="muted intro">Short guides for every part of the app. Tap a topic to open it.</p>
+      <div class="panel">
+        <h3>Guided tours</h3>
+        <p class="muted small">A tour points at each part of a screen and says what it does.</p>
+        <div class="tourlist">
+          <button class="btn small" data-tour="welcome">Welcome tour</button>
+          <button class="btn small" data-tour="train" data-go="train">Train</button>
+          <button class="btn small" data-tour="programs" data-go="programs">Programs</button>
+          <button class="btn small" data-tour="progress" data-go="progress">Progress</button>
+          <button class="btn small" data-tour="coach" data-go="coach">Profile</button>
+        </div>
+        <p class="muted small" style="margin:10px 0 0">The workout screen and the workout report have their own tours. They start the first time you reach them, and the Help button there replays them.</p>
+        <label class="check"><input type="checkbox" id="autoTours"><span>Show tours automatically<small>Each section's tour runs the first time you open it.</small></span></label>
+        <button class="btn small quiet" id="resetTours">Show all tours again</button>
+      </div>
+      <div class="help">
+        <details open><summary>Your first workout</summary>
+          <ol>
+            <li>On Train, tap Start on the coach's pick, or open any exercise and tap Start this exercise.</li>
+            <li>Allow the camera when the phone asks.</li>
+            <li>Prop the phone about 2 metres away, at waist height, so your whole body fits. Step into view.</li>
+            <li>When the screen says Good position, start moving. Reps are counted when you return to the start.</li>
+            <li>After the set, the rest timer starts. Answer how many more reps you could have done, then go again.</li>
+            <li>Tap Finish to see your report.</li>
+          </ol></details>
+        <details><summary>Where to put the phone</summary>
+          <p>Side view works best for squats, hinges, rows, presses and push-ups, because it shows depth and posture. Face the camera for lateral raises, or to check that your knees don't cave in and your shoulders stay level. The app works out which view it has and only scores what that view can show.</p>
+          <p>Use good light and a plain background. Loose clothing and people walking behind you make tracking worse. Overhead and very high angles don't work.</p></details>
+        <details><summary>The workout screen</summary>
+          <ul>
+            <li><b>Ring at top left:</b> reps done out of the target. The set number is under it.</li>
+            <li><b>Bar on the right:</b> how far through the movement you are.</li>
+            <li><b>Text at the bottom:</b> the live cue, then the result of your last rep.</li>
+            <li><b>End set:</b> ends the set early and starts the rest timer.</li>
+            <li><b>Pause:</b> holds your count and the rest timer. The workout also pauses if you leave the app.</li>
+            <li><b>Hide:</b> clears the buttons so you see more of yourself.</li>
+            <li><b>Finish:</b> ends the workout and opens the report.</li>
+          </ul></details>
+        <details><summary>Reading your report</summary>
+          <p>The technique score is the share of checks your reps passed. Posture and range count double; tempo and left/right balance count once. Anything the camera could not see is left out, and the report lists it.</p>
+          <p>Open a set to see every rep. Tap a rep to watch it in the skeleton replay, or compare your best and weakest rep. The blue note says what to change next time.</p></details>
+        <details><summary>Programs and sharing</summary>
+          <p>Programs are guided workouts: the coach moves you through each exercise, counts the sets and times your rest. Sets, reps and rest follow your goal in Profile.</p>
+          <p>Build your own by opening exercises on Train and tapping Add to my program. Send it to someone as a link or QR code from the Programs tab. Each exercise also has a QR code you can print and stick on a machine.</p></details>
+        <details><summary>Profiles, trainers and sign-in</summary>
+          <p>Several people can use one phone. Add each person in Profile; each gets their own goal, history and program. Sign in with an Atlas account if you have one. You don't need an account to use the app.</p></details>
+        <details><summary>Something isn't working</summary>
+          <ul>
+            <li><b>Reps are not counted:</b> make sure the body parts you are training are in view and the light is good. Very short reps are not counted.</li>
+            <li><b>No voice on iPhone:</b> turn off the silent switch, turn the volume up, then tap Play a sample in Profile. For a more natural voice, download an Enhanced English voice in Settings, Accessibility, Spoken Content, Voices.</li>
+            <li><b>Camera blocked:</b> allow the camera for this site in your browser settings, then reload.</li>
+            <li><b>Stuck on "Look at the camera":</b> turn off the face check in Profile.</li>
+            <li><b>Pose model won't load:</b> check your connection and reload. The model downloads the first time you train.</li>
+          </ul></details>
+        <details><summary>Privacy</summary>
+          <p>Video is analysed on your phone and never uploaded or saved. The replay keeps only the skeleton. History stays on this phone unless you download or share it.</p></details>
+      </div>
+      <p class="muted small" style="margin-top:14px">Form check is a training aid, not medical advice. Stop if anything hurts.</p>
+    </div>
   </div>
   <nav class="tabs" role="tablist" aria-label="Sections">
     <button role="tab" data-tab="train" aria-selected="true">Train</button>
@@ -143,6 +209,21 @@
 </section>
 
 <div class="toast" id="toast" role="status" hidden></div>
+
+<div id="tour" hidden>
+  <div class="tblock"></div>
+  <div class="tspot" id="tSpot"></div>
+  <div class="tcard" id="tCard" role="dialog" aria-modal="true" aria-labelledby="tTitle" aria-describedby="tText">
+    <p class="tstep" id="tStep"></p>
+    <h3 id="tTitle"></h3>
+    <p id="tText"></p>
+    <div class="trow">
+      <button class="btn small quiet" id="tSkip">Skip tour</button>
+      <button class="btn small" id="tPrev">Back</button>
+      <button class="btn small primary" id="tNext">Next</button>
+    </div>
+  </div>
+</div>
 
 <div class="backdrop" id="sheetBack" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="shName">
@@ -199,6 +280,7 @@
       <button class="hbtn" id="fitBtn">Full view</button>
       <button class="hbtn" id="voiceBtn">Voice on</button>
       <button class="hbtn" id="refBtn">Show position</button>
+      <button class="hbtn" id="wHelp">Help</button>
     </div>
   </div>
   <div class="rest" id="rest" hidden>
@@ -227,7 +309,7 @@
 
 <section id="summary" class="screen">
   <div class="wrap">
-    <h1>Workout done</h1>
+    <div class="secthead"><h1>Workout done</h1><button class="helpq" data-tour="summary" aria-label="Show how this section works">?</button></div>
     <div id="sumBody"></div>
     <div class="panel replay" id="replay" hidden>
       <h3 id="replayTitle"></h3>
@@ -251,6 +333,6 @@
   </div>
 </section>
 
-<script type="module" src="js/app.js?v=20261221b"></script>
+<script type="module" src="js/app.js?v=20261221c"></script>
 </body>
 </html>

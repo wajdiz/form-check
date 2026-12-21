@@ -33,7 +33,7 @@ async def main():
             await r.fulfill(body=body,content_type="text/javascript")
         await pg.route("**/js/app.js*",route)
         await pg.goto("http://localhost:8765/index.html")
-        await pg.select_option("#oGoal","muscle"); await pg.click("#oDone")
+        await pg.select_option("#oGoal","muscle"); await pg.uncheck("#oTour"); await pg.click("#oDone")
         await pg.fill("#search","bodyweight squat"); await pg.click('.exrow >> nth=0'); await pg.click("#shStart")
         await pg.wait_for_function("document.getElementById('loading').hidden",timeout=30000)
         await pg.evaluate("__t.state.landmarker={detectForVideo(){throw 0}}"); await pg.wait_for_timeout(200)
