@@ -157,13 +157,15 @@ th,td{text-align:left;padding:9px 6px;border-bottom:1px solid var(--line);font-s
       <li>Keep your full working body in the frame.</li>
       <li>Use good light and a clear space.</li>
     </ul>
-    <div class="row startbar">
-      <button class="btn primary" id="startBtn">Start</button>
-      <button class="btn" id="historyBtn">History</button>
+    <div class="startbar">
+      <p id="setupMsg" class="msg" role="status"></p>
+      <div class="row">
+        <button class="btn primary" id="startBtn">Start</button>
+        <button class="btn" id="historyBtn">History</button>
+      </div>
     </div>
     <button class="btn big" id="enrollBtn">Set up my face (one time)</button>
     <button class="btn big" id="signOutBtn">Sign out</button>
-    <p id="setupMsg" class="msg" role="status"></p>
   </div>
 </section>
 
@@ -845,7 +847,7 @@ function updateRef(){
 
 async function startWorkout(){
   state.profile=loadProfile();
-  if(!state.profile){ $("setupMsg").textContent="Set up your face first with the button below, so the app can confirm it's you."; return; }
+  if(!state.profile){ $("setupMsg").textContent="Your face is not set up yet. Tap Set up my face (one time) below, then tap Start."; $("setupMsg").scrollIntoView({block:"center"}); return; }
   const btn=$("startBtn"); btn.disabled=true; $("setupMsg").textContent="";
   const w=parseFloat($("weight").value); state.weight = isNaN(w)?null:w;
   state.blocks={}; state.frames=[]; state.trace=[]; state.sm=null; state.frameN=0; state.faceAt=0; state.startAt=performance.now();
