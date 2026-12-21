@@ -53,7 +53,7 @@ ul.checks{padding-left:22px;margin:0 0 12px}
 .count small{font-size:20px;margin-left:8px;font-weight:400}
 .loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:3;background:rgba(0,0,0,.6);font-size:20px}
 .loading[hidden],[hidden]{display:none!important}
-.side{position:absolute;top:0;bottom:0;width:min(38vw,250px);z-index:2;background:rgba(16,19,18,.8);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);padding:calc(10px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom));overflow:auto;display:flex;flex-direction:column;gap:8px}
+.side{position:absolute;top:0;bottom:0;width:min(30vw,220px);z-index:2;background:rgba(16,19,18,.5);padding:calc(10px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom));overflow:auto;display:flex;flex-direction:column;gap:8px}
 .side.left{left:0;border-right:1px solid var(--line)}
 .side.right{right:0;border-left:1px solid var(--line);text-align:left}
 .side .btn{min-height:48px;width:100%;padding:0 8px;font-size:16px}
@@ -68,7 +68,9 @@ ul.checks{padding-left:22px;margin:0 0 12px}
 .side .refbox figure{width:100%}
 .side .row{grid-template-columns:1fr}
 .side .sidestop{margin-top:auto}
-@media (max-width:420px){.side{width:44vw}.side .btn{font-size:15px}.count{font-size:56px}}
+#active.bare .side{display:none}
+.panelbtn{position:absolute;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:4;min-height:40px;padding:0 14px;font-size:15px;background:rgba(16,19,18,.7)}
+@media (max-width:420px){.side{width:30vw}.side .btn{font-size:15px}.count{font-size:56px}}
 .cue{font-size:23px;font-weight:700;margin:0 0 2px;min-height:1.4em}
 .cue.warn{color:var(--warn)}
 .cue.good{color:var(--ok)}
@@ -150,6 +152,7 @@ th,td{text-align:left;padding:9px 6px;border-bottom:1px solid var(--line);font-s
     <video id="video" playsinline muted></video>
     <canvas id="overlay"></canvas>
     <div class="loading" id="loading">Loading pose model</div>
+    <button class="btn panelbtn" id="panelToggle">Hide panels</button>
   </div>
   <aside class="side left">
     <select id="exSelect" aria-label="Exercise"></select>
@@ -411,7 +414,7 @@ for(const [k,name,base] of BW){
 }
 
 const state = {ex:"squat", phase:"rest", work:null, reps:0, setScores:[], setEvents:[], frames:[], frameN:0,
-  blocks:{}, running:false, facing:"user", stream:null, wake:null, voice:true, raf:0, sm:null,
+  blocks:{}, running:false, facing:"environment", stream:null, wake:null, voice:true, raf:0, sm:null,
   landmarker:null, trace:[], weight:null};
 
 /* ---------- drawing helpers ---------- */
@@ -843,6 +846,10 @@ function renderHistory(){
 /* ---------- events ---------- */
 $("startBtn").addEventListener("click", startWorkout);
 $("stopBtn").addEventListener("click", stopWorkout);
+$("panelToggle").addEventListener("click", ()=>{
+  const a=$("active"); a.classList.toggle("bare");
+  $("panelToggle").textContent = a.classList.contains("bare") ? "Show panels" : "Hide panels";
+});
 $("finishSet").addEventListener("click", ()=>{
   if(state.reps===0){ setCue("No reps yet in this set.",""); return; }
   logSet(); resetSet(); say("Set done. Good work, take a breath.");
