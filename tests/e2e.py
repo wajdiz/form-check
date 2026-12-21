@@ -31,7 +31,7 @@ async def main():
         async def route(r):
             body=open(os.path.join(ROOT,"js/app.js")).read()+"\nwindow.__t={state,onResults};\n"
             await r.fulfill(body=body,content_type="text/javascript")
-        await pg.route("**/js/app.js",route)
+        await pg.route("**/js/app.js*",route)
         await pg.goto("http://localhost:8765/index.html")
         await pg.select_option("#oGoal","muscle"); await pg.click("#oDone")
         await pg.fill("#search","bodyweight squat"); await pg.click('.exrow >> nth=0'); await pg.click("#shStart")
