@@ -164,7 +164,8 @@ th,td{text-align:left;padding:9px 6px;border-bottom:1px solid var(--line);font-s
     <div id="exList" class="cards"></div>
     <h2>Before you start</h2>
     <ul class="checks">
-      <li>Stand or sit sideways to the camera for most moves. Use the front view for lateral raises if the side view misses your arms.</li>
+      <li>Side view works best for most moves. Face the camera for front-view moves, or when your side view is cut off. The app detects which view you are in and switches automatically.</li>
+      <li>From the front, the app checks knee position and shoulder level, but it can't judge depth or lean. Overhead or very high camera angles are not supported.</li>
       <li>Keep your full working body in the frame.</li>
       <li>Use good light and a clear space.</li>
     </ul>
@@ -247,7 +248,7 @@ const VISION = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 const FACE_LIB = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.esm.js";
 const FACE_MODELS = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model";
 const IDX = {L:{s:11,e:13,w:15,h:23,k:25,a:27}, R:{s:12,e:14,w:16,h:24,k:26,a:28}};
-const TRACK = ['knee','elbow','hip','body','lean','lift','drift','raise'];
+const TRACK = ['knee','elbow','hip','body','lean','lift','drift','raise','tilt','valgus'];
 const HKEY = "formcheck-history-v2";
 
 const REF = {
@@ -320,7 +321,7 @@ const EX = {
   squat:{name:"Squat", group:"Body", range:[170,90], engage:v=>v<110, release:v=>v>160, primary:m=>m.knee,
     tip:"Stand sideways. Sit back and down, keep your chest up.",
     live:m=> m.lean>50 ? {text:"Keep your chest up", joints:["S","P"]} : null,
-    checks:w=>[{ok:w.min.knee<=100, text:"Go a little lower"},{ok:w.max.lean<=45, text:"Keep your chest up"}]},
+    checks:w=>[{ok:w.min.knee<=100, text:"Go a little lower"},{ok:w.max.lean<=45, text:"Keep your chest up"},{ok:w.max.valgus<=0.12, text:"Keep your knees from caving in"}]},
   pushup:{name:"Push-up", group:"Body", range:[165,85], engage:v=>v<100, release:v=>v>155, primary:m=>m.elbow,
     tip:"Stand sideways to the camera. Keep your body in one straight line.",
     live:m=> m.body<150 ? {text:"Keep your hips in line with your body", joints:["P"]} : null,
@@ -328,7 +329,7 @@ const EX = {
   lunge:{name:"Lunge", group:"Body", range:[170,90], engage:v=>v<110, release:v=>v>160, primary:m=>m.knee,
     tip:"Step forward and lower until your back knee nearly touches the floor.",
     live:m=> m.lean>35 ? {text:"Keep your torso upright", joints:["S","P"]} : null,
-    checks:w=>[{ok:w.min.knee<=100, text:"Go a little lower"},{ok:w.max.lean<=35, text:"Keep your torso upright"}]},
+    checks:w=>[{ok:w.min.knee<=100, text:"Go a little lower"},{ok:w.max.lean<=35, text:"Keep your torso upright"},{ok:w.max.valgus<=0.12, text:"Keep your knees from caving in"}]},
   bridge:{name:"Glute bridge", group:"Body", range:[0,0.6], engage:v=>v>0.35, release:v=>v<0.2, primary:m=>m.lift,
     tip:"Lie on your back with your feet flat. Lift your hips and squeeze at the top.",
     live:()=>null,
@@ -360,7 +361,7 @@ const EX = {
   legpress:{name:"Leg press", group:"Machines", range:[85,165], engage:v=>v>150, release:v=>v<110, primary:m=>m.knee,
     tip:"Keep your back on the pad. Press out until your legs are nearly straight, without locking your knees.",
     live:()=>null,
-    checks:w=>[{ok:w.max.knee>=155, text:"Press all the way out"},{ok:(w.max.lean-w.min.lean)<=10, text:"Keep your back on the pad"}]},
+    checks:w=>[{ok:w.max.valgus<=0.12, text:"Keep your knees from caving in"},{ok:w.max.knee>=155, text:"Press all the way out"},{ok:(w.max.lean-w.min.lean)<=10, text:"Keep your back on the pad"}]},
   chestpress:{name:"Chest press", group:"Machines", range:[90,170], engage:v=>v>160, release:v=>v<110, primary:m=>m.elbow,
     tip:"Keep your back on the pad. Press forward until your arms are almost straight.",
     live:()=>null,
@@ -519,7 +520,7 @@ function smooth(lm){
     state.sm[i]={x:q.x+(p.x-q.x)*0.6, y:q.y+(p.y-q.y)*0.6, v:p.visibility??0};
   }
 }
-function metrics(asp){
+function metricsSide(asp){
   const sm=state.sm;
   const avg=I=>I.reduce((a,i)=>a+sm[i].v,0)/I.length;
   const L=[11,13,15,23,25,27], R=[12,14,16,24,26,28];
@@ -537,6 +538,45 @@ function metrics(asp){
     lift:(A.y-P.y)/torso,
     drift:Math.abs(E.x-S.x)/torso,
     raise:angle(P,S,E)
+  };
+}
+/* Picks the view from the body in frame: side view when the shoulders overlap, front or back view when both sides are visible and the shoulders are wide. */
+function metrics(asp){
+  const sm=state.sm;
+  const pt=i=>({x:sm[i].x*asp, y:sm[i].y});
+  const L=[11,13,15,23,25,27], R=[12,14,16,24,26,28];
+  const okSide=I=>I.every(i=>sm[i].v>=0.5);
+  const tor=(Math.hypot(pt(11).x-pt(23).x,pt(11).y-pt(23).y)+Math.hypot(pt(12).x-pt(24).x,pt(12).y-pt(24).y))/2;
+  const shW=Math.hypot(pt(11).x-pt(12).x, pt(11).y-pt(12).y);
+  if(okSide(L) && okSide(R) && tor>=0.15 && shW>0.5*tor) return frontMetrics(asp);
+  const m=metricsSide(asp);
+  if(m){ m.view="side"; m.tilt=0; m.valgus=0; }
+  return m;
+}
+function frontMetrics(asp){
+  const sm=state.sm;
+  const pt=i=>({x:sm[i].x*asp, y:sm[i].y});
+  const mk=(s,e,w,h,k,a)=>({S:pt(s),E:pt(e),W:pt(w),P:pt(h),K:pt(k),A:pt(a)});
+  const l=mk(11,13,15,23,25,27), r=mk(12,14,16,24,26,28);
+  const tor=(Math.hypot(l.S.x-l.P.x,l.S.y-l.P.y)+Math.hypot(r.S.x-r.P.x,r.S.y-r.P.y))/2;
+  if(tor<0.15) return null;
+  const mid=(l.P.x+r.P.x)/2;
+  const avgV=I=>I.reduce((a,i)=>a+sm[i].v,0)/I.length;
+  const use = avgV([11,13,15,23,25,27])>=avgV([12,14,16,24,26,28]) ? l : r;
+  const both=f=>(f(l)+f(r))/2;
+  // Knee moving toward the midline, relative to leg length (knees caving in).
+  const valgusOf=s=>Math.max(0, Math.abs(s.A.x-mid)-Math.abs(s.K.x-mid))/(Math.hypot(s.P.x-s.A.x,s.P.y-s.A.y)+1e-9);
+  return {
+    pts:{S:use.S,E:use.E,W:use.W,P:use.P,K:use.K,A:use.A,N:pt(0)},
+    knee:both(f=>angle(f.P,f.K,f.A)), elbow:both(f=>angle(f.S,f.E,f.W)),
+    hip:both(f=>angle(f.S,f.P,f.K)), body:both(f=>angle(f.S,f.P,f.A)),
+    lean:0,
+    lift:((l.A.y-l.P.y)+(r.A.y-r.P.y))/2/tor,
+    drift:(Math.abs(l.E.x-l.S.x)+Math.abs(r.E.x-r.S.x))/2/tor,
+    raise:both(f=>angle(f.P,f.S,f.E)),
+    tilt:Math.atan2(Math.abs(l.S.y-r.S.y), Math.abs(l.S.x-r.S.x))*180/Math.PI,
+    valgus:Math.max(valgusOf(l),valgusOf(r)),
+    view:"front"
   };
 }
 function normalize(pts,asp){
@@ -636,7 +676,7 @@ function onResults(res){
   pushTrace(prog);
   if(state.phase==="rest" && ex.engage(v)){ state.phase="work"; state.work={min:{},max:{}}; }
   if(state.phase==="work") track(state.work,m);
-  const live=ex.live(m);
+  const live=ex.live(m) || (m.view==="front" && m.tilt>12 ? {text:"Keep your shoulders level", joints:[]} : null);
   const bad=new Set(live?live.joints:[]);
   const pn=normalize(m.pts,asp);
   draw(pn,bad);
