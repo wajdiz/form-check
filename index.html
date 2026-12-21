@@ -230,7 +230,7 @@ th{font-size:14px;color:var(--muted);font-weight:600}
       <div class="stats" id="trainStats"></div>
       <div id="pickBox"></div>
       <h2>Exercises</h2>
-      <input class="inp" id="search" type="search" placeholder="Search: squat, row, core, dumbbell" aria-label="Search exercises" style="margin:0 0 10px">
+      <input class="inp" id="search" type="search" placeholder="Search: squat, core, no equipment" aria-label="Search exercises" style="margin:0 0 10px">
       <div class="chips" id="catChips" role="group" aria-label="Body area"></div>
       <div class="chips" id="eqChips" role="group" aria-label="Equipment and tier"></div>
       <p class="muted small" id="count" style="margin:4px 0"></p>
@@ -1228,16 +1228,22 @@ const TIER3=new Set(["crunch","bw_crunch","bw_bicycle","bw_russian","bw_toetouch
 const tierOf=k=>TIER1.has(k)?1:TIER3.has(k)?3:2;
 const catOf=k=>CAT_FIX[k]||CAT_OF[k]||CAT_OF[BWBASE[k]]||"Other";
 const eqOf=k=>EQUIP_LABEL[EX[k].group]||"Bodyweight";
+/* Bodyweight moves that still need something: a bar, bench, chair, box, towel or band. A wall does not count. */
+const GEAR=new Set(["hinge","bw_pullup","bw_chinup","bw_widepullup","bw_neutralpullup","bw_negpullup","bw_scappull","bw_hangknee","bw_invrow","bw_australian",
+  "bw_towelrow","bw_doorrow","bw_singlerow","bw_bandpull","bw_benchdip","bw_chairdip","bw_chair","bw_stepup","bw_stepdown","bw_boxjump",
+  "bw_bulgarian","bw_hipthrust","bw_decline","bw_incline","bw_backext"]);
+const noGear=k=>eqOf(k)==="Bodyweight" && !GEAR.has(k);
+const eqLabel=k=>noGear(k) ? "No equipment" : eqOf(k);
 const CATS=[...new Set(Object.keys(EX).map(catOf))].sort();
 const flt={cat:"", eq:"", tier:""};
 function filteredKeys(){
   const q=$("search").value.trim().toLowerCase();
   return Object.keys(EX).filter(k=>{
     if(flt.cat && catOf(k)!==flt.cat) return false;
-    if(flt.eq && eqOf(k)!==flt.eq) return false;
+    if(flt.eq==="None" ? !noGear(k) : (flt.eq && eqOf(k)!==flt.eq)) return false;
     if(flt.tier && String(tierOf(k))!==flt.tier) return false;
     if(q){
-      const hay=(EX[k].name+" "+catOf(k)+" "+eqOf(k)+" "+(EX[k].tip||"")).toLowerCase();
+      const hay=(EX[k].name+" "+catOf(k)+" "+eqOf(k)+" "+eqLabel(k)+" "+(EX[k].tip||"")).toLowerCase();
       if(!q.split(/\s+/).every(w=>hay.includes(w))) return false;
     }
     return true;
@@ -1246,13 +1252,13 @@ function filteredKeys(){
 const chip=(attr,val,label,on)=>`<button class="chip" data-${attr}="${esc(val)}" aria-pressed="${on}">${esc(label)}</button>`;
 function renderList(){
   $("catChips").innerHTML = chip("cat","","All areas",flt.cat==="") + CATS.map(c=>chip("cat",c,c,flt.cat===c)).join("");
-  $("eqChips").innerHTML = ["Bodyweight","Dumbbell","Machine"].map(e=>chip("eq",e,e,flt.eq===e)).join("")
+  $("eqChips").innerHTML = chip("eq","None","No equipment",flt.eq==="None") + ["Bodyweight","Dumbbell","Machine"].map(e=>chip("eq",e,e,flt.eq===e)).join("")
     + ["1","2","3"].map(t=>chip("tier",t,"Plate "+t,flt.tier===t)).join("");
   const keys=filteredKeys();
   $("count").textContent = keys.length ? keys.length+" exercises" : "No exercises match. Clear a filter or shorten the search.";
   $("exList").innerHTML = keys.map(k=>{
     const t=tierOf(k);
-    return `<button class="exrow" data-ex="${k}"><span class="plate t${t}" aria-label="Plate ${t}">${t}</span><span class="nm">${esc(EX[k].name)}<small>${catOf(k)}, ${eqOf(k)}</small></span><span class="go" aria-hidden="true">+</span></button>`;
+    return `<button class="exrow" data-ex="${k}"><span class="plate t${t}" aria-label="Plate ${t}">${t}</span><span class="nm">${esc(EX[k].name)}<small>${catOf(k)}, ${eqLabel(k)}</small></span><span class="go" aria-hidden="true">+</span></button>`;
   }).join("");
 }
 
@@ -1381,7 +1387,7 @@ function openSheet(k){
   const t=tierOf(k), d=dose(), last=lastFor(k);
   $("shPlate").className="plate t"+t; $("shPlate").textContent=t;
   $("shName").textContent=EX[k].name;
-  $("shMeta").textContent=`${catOf(k)}, ${eqOf(k)}`;
+  $("shMeta").textContent=`${catOf(k)}, ${eqLabel(k)}`;
   $("shFig").innerHTML=thumbs(k);
   $("shTip").textContent=EX[k].tip;
   $("shDose").innerHTML=[[d.sets,"sets"],[d.reps,"reps"],[d.rest+" s","rest"]].map(([v,l])=>`<div><b>${v}</b><span>${l}</span></div>`).join("");
