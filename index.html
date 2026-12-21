@@ -144,6 +144,7 @@ th,td{text-align:left;padding:9px 6px;border-bottom:1px solid var(--line);font-s
       <button class="btn primary" id="startBtn">Start</button>
       <button class="btn" id="historyBtn">History</button>
     </div>
+    <button class="btn big" id="enrollBtn">Set up my face (one time)</button>
     <p id="setupMsg" class="msg" role="status"></p>
   </div>
 </section>
@@ -214,6 +215,8 @@ th,td{text-align:left;padding:9px 6px;border-bottom:1px solid var(--line);font-s
 const $ = id => document.getElementById(id);
 const MODEL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
 const VISION = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+const FACE_LIB = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.esm.js";
+const FACE_MODELS = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model";
 const IDX = {L:{s:11,e:13,w:15,h:23,k:25,a:27}, R:{s:12,e:14,w:16,h:24,k:26,a:28}};
 const TRACK = ['knee','elbow','hip','body','lean','lift','drift','raise'];
 const HKEY = "formcheck-history-v2";
@@ -417,7 +420,8 @@ for(const [k,name,base] of BW){
 
 const state = {ex:"squat", phase:"rest", work:null, reps:0, setScores:[], setEvents:[], frames:[], frameN:0,
   blocks:{}, running:false, facing:"environment", stream:null, wake:null, voice:true, raf:0, sm:null,
-  landmarker:null, trace:[], weight:null};
+  landmarker:null, trace:[], weight:null, faceOK:false, faceAt:0, faceBusy:false, profile:null, tick:0};
+let faceapi=null;
 
 /* ---------- drawing helpers ---------- */
 function figureSVG(p, ground, label){
@@ -492,11 +496,11 @@ function metrics(asp){
   const L=[11,13,15,23,25,27], R=[12,14,16,24,26,28];
   const side = avg(L)>=avg(R) ? IDX.L : IDX.R;
   const need=[side.s,side.e,side.w,side.h,side.k,side.a];
-  if(Math.min(...need.map(i=>sm[i].v))<0.4) return null;
+  if(Math.min(...need.map(i=>sm[i].v))<0.55) return null;
   const pt=i=>({x:sm[i].x*asp, y:sm[i].y});
   const S=pt(side.s), E=pt(side.e), W=pt(side.w), P=pt(side.h), K=pt(side.k), A=pt(side.a);
   const torso=Math.hypot(S.x-P.x,S.y-P.y);
-  if(torso<1e-6) return null;
+  if(torso<0.15) return null;
   return {
     pts:{S,E,W,P,K,A,N:pt(0)},
     knee:angle(P,K,A), elbow:angle(S,E,W), hip:angle(S,P,K), body:angle(S,P,A),
@@ -585,6 +589,11 @@ function finishRep(){
 }
 
 function onResults(res){
+  if(performance.now()-state.faceAt>8000){
+    draw(null,new Set());
+    setCue("Look at the camera so I can confirm it's you.","warn");
+    return;
+  }
   const lm=res.landmarks&&res.landmarks[0];
   if(!lm){ state.sm=null; draw(null,new Set()); setCue("Step into view. Your whole body should show.","warn"); return; }
   smooth(lm);
@@ -616,7 +625,7 @@ async function loadModel(){
   const opts = delegate => ({
     baseOptions:{modelAssetPath:MODEL, delegate},
     runningMode:"VIDEO", numPoses:1,
-    minPoseDetectionConfidence:0.5, minPosePresenceConfidence:0.5, minTrackingConfidence:0.5
+    minPoseDetectionConfidence:0.7, minPosePresenceConfidence:0.7, minTrackingConfidence:0.5
   });
   try{ state.landmarker = await PoseLandmarker.createFromOptions(fileset, opts("GPU")); }
   catch(e){ state.landmarker = await PoseLandmarker.createFromOptions(fileset, opts("CPU")); }
@@ -639,6 +648,8 @@ async function openCamera(){
 function loop(){
   if(!state.running) return;
   const video=$("video");
+  state.tick++;
+  if(state.tick%15===0) checkFace();
   if(video.readyState>=2){
     try{ onResults(state.landmarker.detectForVideo(video, performance.now())); }
     catch(e){ /* skip this frame */ }
@@ -647,6 +658,65 @@ function loop(){
 }
 async function requestWake(){ try{ state.wake=await navigator.wakeLock.request("screen"); }catch(e){} }
 function releaseWake(){ try{ state.wake&&state.wake.release(); }catch(e){} state.wake=null; }
+
+/* ---------- face confirmation ---------- */
+async function loadFace(){
+  if(faceapi) return;
+  faceapi = await import(FACE_LIB);
+  await Promise.all([
+    faceapi.nets.tinyFaceDetector.loadFromUri(FACE_MODELS),
+    faceapi.nets.faceLandmark68Net.loadFromUri(FACE_MODELS),
+    faceapi.nets.faceRecognitionNet.loadFromUri(FACE_MODELS)
+  ]);
+}
+function loadProfile(){
+  try{ const p=JSON.parse(localStorage.getItem("formcheck-face")||"null"); return p ? Float32Array.from(p) : null; }
+  catch(e){ return null; }
+}
+async function detectFace(){
+  return faceapi.detectSingleFace($("video"), new faceapi.TinyFaceDetectorOptions({inputSize:224, scoreThreshold:0.5}))
+    .withFaceLandmarks().withFaceDescriptor();
+}
+async function checkFace(){
+  if(!faceapi || !state.profile || state.faceBusy) return;
+  state.faceBusy=true;
+  try{
+    const det=await detectFace();
+    if(det && faceapi.euclideanDistance(det.descriptor, state.profile) < 0.5) state.faceAt=performance.now();
+  }catch(e){}
+  state.faceBusy=false;
+}
+async function enrollFace(){
+  const btn=$("enrollBtn"); btn.disabled=true;
+  showScreen("active"); $("loading").hidden=false; $("loading").textContent="Loading face check";
+  try{
+    await loadFace();
+    state.facing="user";
+    await openCamera();
+    $("loading").hidden=true;
+    setCue("Look straight at the camera and hold still.","");
+    const samples=[], start=performance.now();
+    while(samples.length<8 && performance.now()-start<25000){
+      const det=await detectFace();
+      if(det) samples.push(det.descriptor);
+      await new Promise(r=>setTimeout(r,400));
+    }
+    if(samples.length<5) throw new Error("Not enough clear frames. Try again with better light and your face fully visible.");
+    const avg=new Float32Array(128);
+    for(const d of samples) for(let i=0;i<128;i++) avg[i]+=d[i]/samples.length;
+    localStorage.setItem("formcheck-face", JSON.stringify(Array.from(avg)));
+    state.profile=avg;
+    stopStream(); state.facing="environment";
+    showScreen("setup"); renderCards();
+    $("setupMsg").textContent="Face saved. Starting a workout will check that it's you.";
+  }catch(e){
+    stopStream(); state.facing="environment";
+    showScreen("setup");
+    $("setupMsg").textContent="Face setup failed. "+((e&&e.message)||String(e));
+  }finally{
+    btn.disabled=false; $("loading").textContent="Loading pose model";
+  }
+}
 
 /* ---------- screens and flow ---------- */
 function showScreen(id){ document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("active", s.id===id)); }
@@ -703,12 +773,14 @@ function updateRef(){
 }
 
 async function startWorkout(){
+  state.profile=loadProfile();
+  if(!state.profile){ $("setupMsg").textContent="Set up your face first with the button below, so the app can confirm it's you."; return; }
   const btn=$("startBtn"); btn.disabled=true; $("setupMsg").textContent="";
   const w=parseFloat($("weight").value); state.weight = isNaN(w)?null:w;
-  state.blocks={}; state.frames=[]; state.trace=[]; state.sm=null; state.frameN=0;
+  state.blocks={}; state.frames=[]; state.trace=[]; state.sm=null; state.frameN=0; state.faceAt=0;
   showScreen("active"); $("loading").hidden=false;
   fillSelect(); resetSet(); updateRef(); $("refBox").hidden=true;
-  try{ await loadModel(); }
+  try{ await loadModel(); await loadFace(); }
   catch(e){ showScreen("setup"); btn.disabled=false; $("setupMsg").textContent="The pose model could not load. Check your internet connection and try again. Detail: "+((e&&e.message)||String(e)); return; }
   try{ await openCamera(); }
   catch(e){ stopStream(); showScreen("setup"); btn.disabled=false; $("setupMsg").textContent="Camera access was blocked. Allow the camera in your browser settings, then try again."; return; }
@@ -892,6 +964,8 @@ $("seek").addEventListener("input", e=>seekTo(Number(e.target.value)));
 $("speed").addEventListener("change", e=>{ rp.speed=Number(e.target.value); });
 $("closeReplay").addEventListener("click", ()=>{ stopPlay(); $("replay").hidden=true; });
 
+$("enrollBtn").addEventListener("click", enrollFace);
+if(!loadProfile()) $("setupMsg").textContent="Set up your face once so the app can confirm it's you.";
 $("fCat").innerHTML = '<option value="">All categories</option>' +
   [...new Set(Object.keys(EX).map(catOf))].sort().map(c=>`<option>${c}</option>`).join("");
 $("search").addEventListener("input", renderCards);
