@@ -1,7 +1,7 @@
 // Unit tests for the exercise data and the pose and scoring maths. Run with: npm test
 import test from "node:test";
 import assert from "node:assert/strict";
-import {EX, REF, PROGRAMS, GEAR, BWBASE, tierOf, catOf, eqOf, noGear} from "../js/data.js";
+import {EX, REF, PROGRAMS, GEAR, BWBASE, FIGMAP, tierOf, catOf, eqOf, noGear} from "../js/data.js";
 import {angle, smooth, metrics, progressOf, checkKeys, pkeyOf, steadyOf, scoreRep, classify, track} from "../js/pose.js";
 
 /* Synthetic body. depth 0 is standing, 1 is the bottom of a squat. */
@@ -42,6 +42,11 @@ test("every exercise is complete and has a reference figure", ()=>{
     assert.ok([1,2,3].includes(tierOf(k)) && catOf(k)!=="Other" && eqOf(k), "labels for "+k);
   }
   assert.ok(Object.keys(EX).length>=200);
+});
+test("every picture override points at a real picture", ()=>{
+  for(const [k,f] of Object.entries(FIGMAP)){ assert.ok(EX[k], k); assert.ok(REF[f] && REF[k]===REF[f], k+" -> "+f); }
+  assert.notEqual(REF.bw_pike, REF.press);
+  assert.notEqual(REF.bb_bench, REF.chestpress);
 });
 test("programs, gear list and variants only name real exercises", ()=>{
   for(const p of PROGRAMS) for(const k of p.ex) assert.ok(EX[k], p.id+" -> "+k);

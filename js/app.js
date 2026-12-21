@@ -53,20 +53,28 @@ function planFor(keys){ const d=dose(); return keys.map(k=>({ex:k, sets:d.sets, 
 function minutesFor(plan){ return Math.max(1, Math.round(plan.reduce((a,s)=>a+s.sets*(s.reps*3+s.rest),0)/60)); }
 
 /* ---------- drawing helpers ---------- */
-function figureSVG(p, ground, label){
+function figureSVG(p, ground, label, props, front){
   const seg=(a,b,cls="")=>a&&b?`<line class="${cls}" x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}"/>`:"";
   let s="";
-  if(ground) s+=`<line class="gr" x1="10" y1="${ground}" x2="210" y2="${ground}"/>`;
-  if(p.K2) s+=seg(p.P,p.K2,"far")+seg(p.K2,p.A2,"far");
-  s+=seg(p.S,p.P)+seg(p.P,p.K)+seg(p.K,p.A)+seg(p.S,p.E)+seg(p.E,p.W);
+  if(ground) s+=`<line class="gr" x1="6" y1="${ground}" x2="214" y2="${ground}"/>`;
+  for(const q of props||[]) s+=`<line class="prop" x1="${q[0]}" y1="${q[1]}" x2="${q[2]}" y2="${q[3]}"/>`;
+  if(front){
+    s+=seg(p.S,p.S2)+seg(p.P,p.P2)+seg(p.S,p.P)+seg(p.S2,p.P2)
+      +seg(p.S,p.E)+seg(p.E,p.W)+seg(p.S2,p.E2)+seg(p.E2,p.W2)
+      +seg(p.P,p.K)+seg(p.K,p.A)+seg(p.P2,p.K2)+seg(p.K2,p.A2);
+  }else{
+    if(p.K2) s+=seg(p.P,p.K2,"far")+seg(p.K2,p.A2,"far");
+    if(p.E2) s+=seg(p.S,p.E2,"far")+seg(p.E2,p.W2,"far");
+    s+=seg(p.S,p.P)+seg(p.P,p.K)+seg(p.K,p.A)+seg(p.S,p.E)+seg(p.E,p.W);
+  }
   s+=`<circle cx="${p.H[0]}" cy="${p.H[1]}" r="11"/>`;
-  return `<svg viewBox="0 0 220 200" role="img" aria-label="${esc(label)}">${s}</svg>`;
+  return `<svg viewBox="0 0 220 200" role="img" aria-label="${label}">${s}</svg>`;
 }
 function thumbs(key){
   const r=REF[key], n=EX[key].name;
   return `<div class="pair">
-    <figure>${figureSVG(r.start,r.ground,n+": "+r.startLabel)}<figcaption>${r.startLabel}</figcaption></figure>
-    <figure>${figureSVG(r.work,r.ground,n+": "+r.workLabel)}<figcaption>${r.workLabel}</figcaption></figure>
+    <figure>${figureSVG(r.start,r.ground,n+": "+r.startLabel,r.props,r.front)}<figcaption>${r.startLabel}</figcaption></figure>
+    <figure>${figureSVG(r.work,r.ground,n+": "+r.workLabel,r.props,r.front)}<figcaption>${r.workLabel}</figcaption></figure>
   </div>`;
 }
 function drawPose(ctx,W,H,p,bad){
