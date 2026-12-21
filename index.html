@@ -53,6 +53,13 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 .check small{display:block;color:var(--muted);font-size:15px}
 .msg{color:var(--red);font-weight:600;min-height:1.4em}
 
+/* profile bar, shown on every tab */
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 16px}
+.brand{font-family:var(--display);font-weight:700;font-size:22px}
+.who{display:flex;align-items:center;gap:10px;min-height:48px;padding:4px 14px 4px 4px;border-radius:999px;border:2px solid var(--ink);background:var(--surface);text-align:left;max-width:70%}
+.who .av{flex:none;width:38px;height:38px;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;font-family:var(--display);font-weight:700;font-size:20px}
+.who b{display:block;font-size:15px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:42vw}
+.who small{display:block;font-size:13px;color:var(--muted);line-height:1.2}
 /* panels */
 .panel{background:var(--surface);border-radius:16px;padding:16px;margin:0 0 12px;border:1px solid var(--line)}
 .panel.pick{background:var(--ink);color:#fff;border-color:var(--ink)}
@@ -135,8 +142,8 @@ th{font-size:14px;color:var(--muted);font-weight:600}
 .stage.mirror video,.stage.mirror canvas{transform:scaleX(-1)}
 .loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:6;background:rgba(10,18,32,.8);font-family:var(--display);font-size:28px}
 .hud-top{position:absolute;top:0;left:0;right:0;z-index:2;display:flex;gap:8px;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 12px 10px}
-.hud-top select{flex:1;min-width:0;min-height:46px;padding:4px 10px;border-radius:12px;border:0;background:var(--night);color:#fff;font-weight:600}
-.hbtn{flex:none;min-height:46px;padding:0 14px;border-radius:12px;border:0;background:var(--night);color:#fff;font-weight:600;font-size:16px;white-space:nowrap}
+.hud-top select{flex:1;min-width:60px;min-height:46px;padding:4px 10px;border-radius:12px;border:0;background:var(--night);color:#fff;font-weight:600}
+.hbtn{flex:none;min-height:46px;padding:0 12px;border-radius:12px;border:0;background:var(--night);color:#fff;font-weight:600;font-size:16px;white-space:nowrap}
 .hbtn.stop{background:var(--red)}
 .hbtn.main{background:#fff;color:var(--ink)}
 .counter{--p:0;position:absolute;left:12px;top:calc(70px + env(safe-area-inset-top));z-index:2;width:132px;height:132px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--okc) calc(var(--p)*1%),rgba(255,255,255,.22) 0)}
@@ -225,6 +232,10 @@ th{font-size:14px;color:var(--muted);font-weight:600}
 
 <section id="app" class="screen">
   <div class="wrap">
+    <div class="topbar">
+      <span class="brand">Form check</span>
+      <button class="who" id="whoBtn" aria-label="Open your profile and settings"><span class="av" id="whoAv"></span><span><b id="whoName"></b><small id="whoSub"></small></span></button>
+    </div>
     <div class="tab on" id="tab-train">
       <h1 id="hello">Train</h1>
       <div class="stats" id="trainStats"></div>
@@ -256,8 +267,13 @@ th{font-size:14px;color:var(--muted);font-weight:600}
     </div>
 
     <div class="tab" id="tab-coach">
-      <h1>Coach</h1>
+      <h1>Profile and coach</h1>
+      <p class="muted" style="margin-top:8px">Everything about you and how the coach works is on this page. Changes save as you make them.</p>
       <div class="panel" style="margin-top:14px">
+        <h3>Your profile</h3>
+        <div id="whoBox"></div>
+      </div>
+      <div class="panel">
         <h3>Your plan</h3>
         <label class="field">Main goal<select id="cGoal"></select></label>
         <label class="field">Experience<select id="cLevel"></select></label>
@@ -271,6 +287,9 @@ th{font-size:14px;color:var(--muted);font-weight:600}
           <option value="direct">Direct: short corrections</option>
           <option value="quiet">Quiet: corrections only</option>
         </select></label>
+        <label class="field">Voice<select id="cVoiceSel"></select></label>
+        <button class="btn small" id="voiceTest">Play a sample</button>
+        <p class="muted small" style="margin:10px 0 0">The voices come from this phone. On iPhone, better ones can be downloaded in Settings, Accessibility, Spoken Content, Voices: pick an English voice marked Enhanced or Premium, then choose it here.</p>
         <label class="check"><input type="checkbox" id="cVoice"><span>Coach voice<small>Speaks corrections, set changes and rest.</small></span></label>
         <label class="check"><input type="checkbox" id="cCount"><span>Count reps out loud<small>Also calls "two more" and "last one".</small></span></label>
       </div>
@@ -286,10 +305,6 @@ th{font-size:14px;color:var(--muted);font-weight:600}
         <button class="btn small" id="enrollBtn" style="margin-top:12px">Set up my face</button>
       </div>
       <div class="panel">
-        <h3>Who is training</h3>
-        <div id="whoBox"></div>
-      </div>
-      <div class="panel">
         <h3>Camera setup</h3>
         <p>Prop the phone about 2 metres away with your whole body in view. Side view reads depth and posture best. Face the camera for lateral raises, or to check knees and shoulder level. The coach detects the view and switches checks. Steep overhead angles don't work.</p>
         <p class="muted small" style="margin:0">Video is analysed on this phone and never uploaded. The app judges body position, not the load. It is a training aid, not medical advice.</p>
@@ -300,7 +315,7 @@ th{font-size:14px;color:var(--muted);font-weight:600}
     <button role="tab" data-tab="train" aria-selected="true">Train</button>
     <button role="tab" data-tab="programs" aria-selected="false">Programs</button>
     <button role="tab" data-tab="progress" aria-selected="false">Progress</button>
-    <button role="tab" data-tab="coach" aria-selected="false">Coach</button>
+    <button role="tab" data-tab="coach" aria-selected="false">Profile</button>
   </nav>
 </section>
 
@@ -330,6 +345,7 @@ th{font-size:14px;color:var(--muted);font-weight:600}
   <div class="loading" id="loading">Loading pose model</div>
   <div class="hud-top hudhide">
     <select id="exSelect" aria-label="Exercise"></select>
+    <button class="hbtn" id="pauseBtn">Pause</button>
     <button class="hbtn" id="panelToggle">Hide</button>
     <button class="hbtn stop" id="stopBtn">Finish</button>
   </div>
@@ -358,6 +374,15 @@ th{font-size:14px;color:var(--muted);font-weight:600}
     <div class="row">
       <button class="hbtn" id="restAdd">Add 15 seconds</button>
       <button class="hbtn main" id="restSkip">Skip rest</button>
+      <button class="hbtn" id="restPause" style="grid-column:1/-1">Pause workout</button>
+    </div>
+  </div>
+  <div class="rest" id="pauseBox" hidden style="z-index:5">
+    <div class="n" style="font-size:84px">Paused</div>
+    <p class="nx" id="pauseInfo"></p>
+    <div class="row">
+      <button class="hbtn stop" id="pauseFinish">Finish workout</button>
+      <button class="hbtn main" id="resumeBtn">Resume</button>
     </div>
   </div>
 </section>
@@ -381,6 +406,7 @@ th{font-size:14px;color:var(--muted);font-weight:600}
     </div>
     <div class="stack" style="margin-top:16px">
       <button class="btn primary wide" id="againBtn">Done</button>
+      <button class="btn quiet wide" id="sumProfile">Change my goal or coach settings</button>
       <button class="btn wide" id="shareBtn">Share this summary</button>
     </div>
   </div>
@@ -791,28 +817,60 @@ function progressOf(ex,v){
 /* ---------- coach voice and cues ---------- */
 function setCue(text,kind){ const el=$("cue"); el.textContent=text; el.className="cue "+(kind||""); }
 let voiceObj=null, coachN=0;
+const rnd=a=>a[Math.floor(Math.random()*a.length)];
+function voiceList(){
+  if(!("speechSynthesis" in window)) return [];
+  const vs=speechSynthesis.getVoices(), en=vs.filter(v=>/^en/i.test(v.lang));
+  return en.length ? en : vs;
+}
+/* Ranks the phone's voices so the most natural one is the default. Novelty and compact voices go last. */
+function voiceScore(v){
+  let n=0;
+  if(/premium/i.test(v.name)) n+=50;
+  if(/enhanced|natural|neural/i.test(v.name)) n+=40;
+  if(/siri/i.test(v.name)) n+=30;
+  if(/Ava|Evan|Zoe|Samantha|Nathan|Joelle|Noelle|Google US English|Aria|Jenny|Guy|Daniel|Karen/i.test(v.name)) n+=15;
+  if(/en[-_]US/i.test(v.lang)) n+=5;
+  if(/compact|eloquence|Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Wobble|Zarvox|Trinoids|Whisper|Jester|Organ|Superstar|Fred|Junior|Ralph|Kathy|Grandma|Grandpa|Rocko|Shelley|Sandy|Flo|Eddy|Reed/i.test(v.name)) n-=60;
+  return n;
+}
 function pickVoice(){
-  if(!("speechSynthesis" in window)) return;
-  const vs=speechSynthesis.getVoices();
-  voiceObj = vs.find(v=>/en[-_]US/i.test(v.lang)&&/Google|Samantha|Daniel|Aaron|Alex|Ava|Zira|Guy|Jenny/i.test(v.name))
-    || vs.find(v=>/^en/i.test(v.lang)) || null;
+  const vs=voiceList(), want=ls.get("formcheck-voice","");
+  voiceObj = vs.find(v=>v.name===want) || [...vs].sort((x,y)=>voiceScore(y)-voiceScore(x))[0] || null;
+  fillVoices();
+}
+function fillVoices(){
+  const sel=$("cVoiceSel"), vs=[...voiceList()].sort((x,y)=>voiceScore(y)-voiceScore(x));
+  sel.innerHTML = vs.length ? vs.map(v=>`<option value="${esc(v.name)}"${voiceObj&&v.name===voiceObj.name?" selected":""}>${esc(v.name)}</option>`).join("") : `<option value="">No voices found on this device</option>`;
 }
 if("speechSynthesis" in window){ pickVoice(); speechSynthesis.onvoiceschanged=pickVoice; }
-const PRAISE=["Nice rep.","Strong.","Clean. Keep that.","Good control.","That's the one."];
-const FIXES=["Next rep: ","Fix this: ","Focus: "];
+const PRAISE=["Nice rep.","Strong.","Clean, keep that.","Good control.","That's the one.","Smooth.","Just like that.","Looking good."];
+const FIXES=["Next rep, ","One thing: ","Try this: ",""];
+const SETDONE=["Set done.","That's the set.","Good set.","Nice work, set done."];
+function restWords(sec){
+  const m=Math.floor(sec/60), r=sec%60;
+  if(!m) return sec+" seconds";
+  if(!r) return m===1 ? "one minute" : m+" minutes";
+  if(r===30) return m===1 ? "a minute and a half" : m+" and a half minutes";
+  return (m===1 ? "a minute " : m+" minutes ")+r;
+}
 /* iPhone Safari only lets speech start from a tap. Speaking a silent phrase inside the tap unlocks later coaching. */
 function unlockVoice(){
   if(!("speechSynthesis" in window)) return;
   const u=new SpeechSynthesisUtterance(" "); u.volume=0;
   speechSynthesis.speak(u);
 }
+/* Each sentence is spoken as its own utterance, which gives natural pauses between them. */
 function say(t){
   if(!state.voice || !("speechSynthesis" in window)) return;
   speechSynthesis.cancel();
-  const u=new SpeechSynthesisUtterance(t);
-  if(voiceObj) u.voice=voiceObj;
-  u.rate=1; u.pitch=0.92; u.volume=1;
-  speechSynthesis.speak(u);
+  for(const part of (t.match(/[^.!?]+[.!?]*/g)||[t])){
+    const txt=part.trim(); if(!txt) continue;
+    const u=new SpeechSynthesisUtterance(txt);
+    if(voiceObj){ u.voice=voiceObj; u.lang=voiceObj.lang; }
+    u.rate=1.03; u.pitch=1; u.volume=1;
+    speechSynthesis.speak(u);
+  }
 }
 /* Speaks a live correction mid-rep. Throttled so it does not repeat every frame or talk over itself. */
 let liveLast={text:"",at:0};
@@ -827,8 +885,8 @@ function liveSpeak(text){
 function repSpeech(n,bad){
   const c=state.coach, parts=[];
   if(c.count) parts.push(n+".");
-  if(bad.length) parts.push((c.style==="direct" ? "" : FIXES[coachN++%FIXES.length])+bad[0].text+".");
-  else if(c.style==="encouraging" && (!c.count || n%3===0)) parts.push(PRAISE[coachN++%PRAISE.length]);
+  if(bad.length) parts.push((c.style==="direct" ? "" : rnd(FIXES))+bad[0].text+".");
+  else if(c.style==="encouraging" && (!c.count || n%3===0)) parts.push(rnd(PRAISE));
   const left=target()-n;
   if(c.count && left===2) parts.push("Two more.");
   if(c.count && left===1) parts.push("Last one.");
@@ -907,13 +965,13 @@ function endSet(){
     const n=state.plan[state.step]; state.ex=n.ex;
     next=`Next exercise: ${EX[n.ex].name}, ${n.sets} sets of ${n.reps}`;
   }else if(state.plan.length>1){
-    say("Workout complete. Great work.");
+    say("That's the workout. Great work today.");
     stopWorkout(); return;
   }else{
     next="Planned sets done. Keep going after the rest, or tap Finish.";
   }
   resetSet();
-  say(`Set done. Rest ${st.rest} seconds.`);
+  say(`${rnd(SETDONE)} Take ${restWords(st.rest)}.`);
   startRest(st.rest, next);
 }
 function startRest(sec,label){
@@ -922,10 +980,10 @@ function startRest(sec,label){
   tickRest();
 }
 function tickRest(){
-  if(!state.resting) return;
+  if(!state.resting || state.paused) return;
   const left=Math.ceil((state.restEnd-Date.now())/1000);
   $("restNum").textContent=Math.max(0,left);
-  if(left<=5 && left>0 && !state.restSaid){ state.restSaid=true; say("Get ready."); }
+  if(left<=5 && left>0 && !state.restSaid){ state.restSaid=true; say(rnd(["Get ready.","Almost time.","Set up for the next one."])); }
   if(left<=0){ endRest(); return; }
   state.restT=setTimeout(tickRest,250);
 }
@@ -935,14 +993,35 @@ function endRest(){
   state.resting=false; $("rest").hidden=true;
   const st=state.plan[state.step];
   setCue("Start when you are ready.","");
-  say(state.setIdx<st.sets ? `${EX[state.ex].name}. Set ${state.setIdx+1}. Go.` : "Go when you are ready.");
+  say(state.setIdx<st.sets ? `${EX[state.ex].name}, set ${state.setIdx+1}. ${rnd(["Let's go.","Off you go.","Start when you're set."])}` : "Go when you're ready.");
 }
 
+function pauseWorkout(){
+  if(!state.running || state.paused) return;
+  state.paused=true; state.pausedAt=Date.now();
+  clearTimeout(state.restT);
+  if(state.resting) state.restLeft=state.restEnd-Date.now();
+  if("speechSynthesis" in window) speechSynthesis.cancel();
+  const st=state.plan[state.step];
+  $("pauseInfo").textContent = state.resting ? `${EX[state.ex].name}. Your rest timer is on hold.` : `${EX[state.ex].name}, ${state.reps} of ${st.reps} reps. Your count is kept.`;
+  $("pauseBox").hidden=false;
+  releaseWake();
+}
+function resumeWorkout(){
+  if(!state.paused) return;
+  const gap=Date.now()-state.pausedAt;
+  state.paused=false; $("pauseBox").hidden=true;
+  state.startedAt+=gap; state.startAt+=gap; state.faceAt+=gap;
+  state.phase="rest"; state.work=null; state.sm=null;
+  requestWake();
+  if(state.resting){ state.restEnd=Date.now()+state.restLeft; tickRest(); }
+  else{ setCue("Start when you are ready.",""); say("Back to it."); }
+}
 function onResults(res){
   if(state.faceOn && performance.now()-state.faceAt>8000){
     draw(null,new Set());
     const stalled=performance.now()-state.startAt>20000;
-    setCue(stalled ? "Face not matched. Turn off the face check in the Coach tab, or set up your face again." : "Look at the camera so I can confirm it's you.","warn");
+    setCue(stalled ? "Face not matched. Turn off the face check in the Profile tab, or set up your face again." : "Look at the camera so I can confirm it's you.","warn");
     return;
   }
   const lm=res.landmarks&&res.landmarks[0];
@@ -1002,7 +1081,7 @@ function loop(){
   const video=$("video");
   state.tick++;
   if(state.faceOn && state.tick%15===0) checkFace();
-  if(video.readyState>=2){
+  if(!state.paused && video.readyState>=2){
     try{ onResults(state.landmarker.detectForVideo(video, performance.now())); }
     catch(e){ /* skip this frame */ }
   }
@@ -1015,7 +1094,7 @@ async function startSession(plan,title){
   unlockVoice();
   state.coach=coach(); state.dose=dose(); state.voice=state.coach.voice;
   state.plan=plan.map(s=>({...s})); state.step=0; state.setIdx=0; state.title=title; state.ex=plan[0].ex;
-  state.blocks={}; state.issues={}; state.frames=[]; state.sm=null; state.frameN=0; state.resting=false;
+  state.blocks={}; state.issues={}; state.frames=[]; state.sm=null; state.frameN=0; state.resting=false; state.paused=false; $("pauseBox").hidden=true;
   state.faceAt=0; state.startAt=performance.now(); state.startedAt=Date.now();
   state.profile=loadProfile(); state.faceOn=!!(state.coach.face && state.profile);
   $("active").classList.remove("enroll","bare"); $("panelToggle").textContent="Hide";
@@ -1036,7 +1115,7 @@ async function startSession(plan,title){
   state.running=true;
   const st=state.plan[0];
   setCue("Get in position.","");
-  say(`${EX[st.ex].name}. ${st.sets} sets of ${st.reps}. Get in position and start when you are ready.`);
+  say(`${rnd(["Alright.","Okay.","Here we go."])} ${EX[st.ex].name}, ${st.sets} sets of ${st.reps}. Get in position and start when you're ready.`);
   loop(); requestWake();
 }
 function changeExercise(next){
@@ -1047,7 +1126,7 @@ function changeExercise(next){
   setCue("Start when you are ready.","");
 }
 function stopWorkout(){
-  state.running=false; state.resting=false;
+  state.running=false; state.resting=false; state.paused=false; $("pauseBox").hidden=true;
   clearTimeout(state.restT); $("rest").hidden=true;
   cancelAnimationFrame(state.raf);
   stopStream(); releaseWake();
@@ -1166,7 +1245,7 @@ async function enrollFace(){
     for(const d of samples) for(let i=0;i<128;i++) avg[i]+=d[i]/samples.length;
     ls.set(faceKey(), Array.from(avg));
     setCoach({face:true});
-    msg="Face saved. The coach now counts only when it sees you. You can turn this off in the Coach tab.";
+    msg="Face saved. The coach now counts only when it sees you. You can turn this off in the Profile tab.";
   }catch(e){
     msg="Face setup failed. "+((e&&e.message)||String(e));
   }
@@ -1357,22 +1436,31 @@ function renderCoach(){
   const c=coach(), d=dose();
   $("cGoal").value=c.goal; $("cLevel").value=c.level; $("cPlace").value=c.place; $("cStyle").value=c.style; $("cRange").value=c.range;
   $("cVoice").checked=c.voice; $("cCount").checked=c.count; $("cTempo").checked=c.tempo; $("cAuto").checked=c.autoRest;
+  fillVoices();
   const hasFace=!!loadProfile();
   $("cFace").checked=c.face && hasFace;
   $("faceState").textContent = hasFace ? "Face saved on this phone. Useful when other people walk through the frame." : "Optional. Set up your face first with the button below.";
   $("enrollBtn").textContent = hasFace ? "Set up my face again" : "Set up my face";
   $("doseNote").textContent=`Your targets: ${d.sets} sets of ${d.reps} reps, ${d.rest} seconds rest, each rep at least ${d.minRep} seconds.`;
   if(state.user){
-    $("whoBox").innerHTML=`<p>Signed in as ${esc(state.user.name)}. History and settings are kept under this account on this phone.</p><button class="btn small" id="signOutBtn">Sign out</button>`;
+    $("whoBox").innerHTML=`<p>Signed in as <b>${esc(state.user.name)}</b> (${esc(state.user.email||"")}). Your goal, coach settings, history and program below belong to this account on this phone.</p><button class="btn small" id="signOutBtn">Sign out</button>`;
   }else{
     const ps=people();
     $("whoBox").innerHTML=`<label class="field">Person on this phone<select id="personSel">${ps.map(p=>`<option value="${esc(p.id)}"${p.id===pid()?" selected":""}>${esc(p.name)}</option>`).join("")}</select></label>
+      <div class="row" style="grid-template-columns:1fr auto;margin-bottom:12px"><input class="inp" id="personRename" type="text" value="${esc(personName()==="Me"?"":personName())}" placeholder="Your name" aria-label="Your name" style="margin:0"><button class="btn" id="personSave">Save name</button></div>
       <p class="muted small">Each person gets their own goal, history and program. Trainers can add one profile per client.</p>
       <div class="row" style="grid-template-columns:1fr auto"><input class="inp" id="personNew" type="text" placeholder="Name" aria-label="New person's name" style="margin:0"><button class="btn" id="personAdd">Add person</button></div>
       <button class="btn quiet wide" id="goLogin" style="margin-top:10px">Sign in with an Atlas account</button>`;
   }
 }
+function renderWho(){
+  const n=personName(), c=coach();
+  $("whoAv").textContent=(n==="Me"?"?":n).trim().charAt(0).toUpperCase();
+  $("whoName").textContent = n==="Me" ? "Your profile" : n;
+  $("whoSub").textContent = state.user ? "Signed in. Profile and settings" : "Profile, settings, sign in";
+}
 function renderAll(){
+  renderWho();
   const on=document.querySelector(".tab.on").id;
   if(on==="tab-train") renderTrain();
   else if(on==="tab-programs") renderPrograms();
@@ -1532,7 +1620,15 @@ function onProg(e){
 $("pickBox").addEventListener("click", onProg);
 $("progList").addEventListener("click", onProg);
 
+$("whoBtn").addEventListener("click", ()=>showTab("coach"));
 $("stopBtn").addEventListener("click", stopWorkout);
+$("pauseBtn").addEventListener("click", pauseWorkout);
+$("restPause").addEventListener("click", pauseWorkout);
+$("resumeBtn").addEventListener("click", ()=>{ unlockVoice(); resumeWorkout(); });
+$("pauseFinish").addEventListener("click", stopWorkout);
+document.addEventListener("visibilitychange", ()=>{ if(document.hidden) pauseWorkout(); });
+$("cVoiceSel").addEventListener("change", e=>{ ls.set("formcheck-voice", e.target.value); pickVoice(); });
+$("voiceTest").addEventListener("click", ()=>{ const was=state.voice; state.voice=true; unlockVoice(); say("Nice rep. Two more. Next rep, keep your chest up."); state.voice=was; });
 $("finishSet").addEventListener("click", endSet);
 $("restSkip").addEventListener("click", endRest);
 $("restAdd").addEventListener("click", ()=>{ state.restEnd+=15000; state.restSaid=false; });
@@ -1563,6 +1659,7 @@ $("refBtn").addEventListener("click", e=>{
 });
 
 $("againBtn").addEventListener("click", ()=>{ stopPlay(); showScreen("app"); renderAll(); });
+$("sumProfile").addEventListener("click", ()=>{ stopPlay(); showScreen("app"); showTab("coach"); });
 $("shareBtn").addEventListener("click", async ()=>{
   try{
     if(navigator.share) await navigator.share({text:state.shareText});
@@ -1602,6 +1699,12 @@ $("enrollBtn").addEventListener("click", enrollFace);
 $("whoBox").addEventListener("click", e=>{
   if(e.target.id==="signOutBtn") signOut();
   if(e.target.id==="goLogin") showScreen("login");
+  if(e.target.id==="personSave"){
+    const name=$("personRename").value.trim();
+    if(!name){ toast("Type a name first."); return; }
+    const ps=people(); ps.find(x=>x.id===pid()).name=name; ls.set("formcheck-people",ps);
+    renderAll(); toast("Name saved.");
+  }
   if(e.target.id==="personAdd"){
     const name=$("personNew").value.trim();
     if(!name){ toast("Type the person's name first."); return; }
