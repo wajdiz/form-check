@@ -108,6 +108,21 @@ th,td{text-align:left;padding:9px 6px;border-bottom:1px solid var(--line);font-s
 </head>
 <body>
 
+<section id="login" class="screen">
+  <div class="wrap">
+    <h1>Sign in</h1>
+    <p class="lead">Use your Atlas account, the same email and password you use on the Atlas sites. You type them yourself. The password goes only to the Atlas account server.</p>
+    <label class="field">Email
+      <input id="lEmail" type="email" autocomplete="username" style="width:100%">
+    </label>
+    <label class="field">Password
+      <input id="lPass" type="password" autocomplete="current-password" style="width:100%">
+    </label>
+    <button class="btn primary big" id="loginBtn">Sign in</button>
+    <p id="loginMsg" class="msg" role="status"></p>
+  </div>
+</section>
+
 <section id="setup" class="screen active">
   <div class="wrap">
     <h1>Form check</h1>
@@ -115,6 +130,7 @@ th,td{text-align:left;padding:9px 6px;border-bottom:1px solid var(--line);font-s
     <label class="field">Weight in kg (optional, saved with your history)
       <input id="weight" type="number" inputmode="decimal" min="0" step="0.5">
     </label>
+    <p id="who" class="muted" style="margin:0 0 8px"></p>
     <div class="filters">
       <input id="search" type="search" placeholder="Search, e.g. squat, row, core, dumbbell" aria-label="Search exercises">
       <div class="two">
@@ -145,6 +161,7 @@ th,td{text-align:left;padding:9px 6px;border-bottom:1px solid var(--line);font-s
       <button class="btn" id="historyBtn">History</button>
     </div>
     <button class="btn big" id="enrollBtn">Set up my face (one time)</button>
+    <button class="btn big" id="signOutBtn">Sign out</button>
     <p id="setupMsg" class="msg" role="status"></p>
   </div>
 </section>
@@ -659,6 +676,55 @@ function loop(){
 async function requestWake(){ try{ state.wake=await navigator.wakeLock.request("screen"); }catch(e){} }
 function releaseWake(){ try{ state.wake&&state.wake.release(); }catch(e){} state.wake=null; }
 
+/* ---------- accounts and profiles (Atlas account server) ---------- */
+const API_BASE="https://atlas-api.wajdizaghouani.com";
+const PROFILE_COL="formcheck_profiles";
+function getAuth(){ try{ return JSON.parse(localStorage.getItem("formcheck-auth")||"null"); }catch(e){ return null; } }
+async function pbFetch(path, opt={}){
+  const a=getAuth();
+  const r=await fetch(API_BASE+path, {...opt, headers:{"Content-Type":"application/json", ...(a?{Authorization:a.token}:{}), ...(opt.headers||{})}});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(j.message||("Request failed ("+r.status+")"));
+  return j;
+}
+async function signIn(email, password){
+  const j=await pbFetch("/api/collections/users/auth-with-password", {method:"POST", body:JSON.stringify({identity:email, password})});
+  localStorage.setItem("formcheck-auth", JSON.stringify({token:j.token, user:{id:j.record.id, email:j.record.email, name:j.record.name||j.record.email}}));
+}
+function signOut(){
+  localStorage.removeItem("formcheck-auth");
+  state.user=null; state.me=null; state.profile=null;
+  showScreen("login");
+}
+function faceKey(){ return "formcheck-face-"+(state.user ? state.user.id : "local"); }
+async function loadMe(){
+  const a=getAuth(); if(!a) return null;
+  state.user=a.user;
+  try{
+    const q=encodeURIComponent('user="'+a.user.id+'"');
+    const j=await pbFetch(`/api/collections/${PROFILE_COL}/records?filter=${q}&perPage=1`);
+    state.me = (j.items && j.items[0]) ? j.items[0]
+      : await pbFetch(`/api/collections/${PROFILE_COL}/records`, {method:"POST", body:JSON.stringify({user:a.user.id, name:a.user.name})});
+  }catch(e){ state.me=null; }
+  return state.me;
+}
+$("loginBtn").addEventListener("click", async ()=>{
+  const btn=$("loginBtn"); btn.disabled=true; $("loginMsg").textContent="Signing in...";
+  try{
+    await signIn($("lEmail").value.trim(), $("lPass").value);
+    $("lPass").value="";
+    await loadMe();
+    state.profile=loadProfile();
+    $("who").textContent="Signed in as "+state.user.name;
+    $("setupMsg").textContent = state.profile ? "" : "Set up your face once so the app can confirm it's you.";
+    showScreen("setup"); renderCards();
+  }catch(e){
+    $("loginMsg").textContent="Sign-in failed. "+((e&&e.message)||String(e));
+  }
+  btn.disabled=false;
+});
+$("signOutBtn").addEventListener("click", signOut);
+
 /* ---------- face confirmation ---------- */
 async function loadFace(){
   if(faceapi) return;
@@ -670,7 +736,7 @@ async function loadFace(){
   ]);
 }
 function loadProfile(){
-  try{ const p=JSON.parse(localStorage.getItem("formcheck-face")||"null"); return p ? Float32Array.from(p) : null; }
+  try{ const p=JSON.parse(localStorage.getItem(faceKey())||"null"); return p ? Float32Array.from(p) : null; }
   catch(e){ return null; }
 }
 async function detectFace(){
@@ -704,7 +770,7 @@ async function enrollFace(){
     if(samples.length<5) throw new Error("Not enough clear frames. Try again with better light and your face fully visible.");
     const avg=new Float32Array(128);
     for(const d of samples) for(let i=0;i<128;i++) avg[i]+=d[i]/samples.length;
-    localStorage.setItem("formcheck-face", JSON.stringify(Array.from(avg)));
+    localStorage.setItem(faceKey(), JSON.stringify(Array.from(avg)));
     state.profile=avg;
     stopStream(); state.facing="environment";
     showScreen("setup"); renderCards();
@@ -965,7 +1031,17 @@ $("speed").addEventListener("change", e=>{ rp.speed=Number(e.target.value); });
 $("closeReplay").addEventListener("click", ()=>{ stopPlay(); $("replay").hidden=true; });
 
 $("enrollBtn").addEventListener("click", enrollFace);
-if(!loadProfile()) $("setupMsg").textContent="Set up your face once so the app can confirm it's you.";
+if(getAuth()){
+  state.profile=null;
+  loadMe().then(()=>{
+    state.profile=loadProfile();
+    $("who").textContent="Signed in as "+state.user.name;
+    if(!state.profile) $("setupMsg").textContent="Set up your face once so the app can confirm it's you.";
+  });
+  showScreen("setup");
+}else{
+  showScreen("login");
+}
 $("fCat").innerHTML = '<option value="">All categories</option>' +
   [...new Set(Object.keys(EX).map(catOf))].sort().map(c=>`<option>${c}</option>`).join("");
 $("search").addEventListener("input", renderCards);
