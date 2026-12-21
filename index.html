@@ -121,6 +121,13 @@ th,td{text-align:left;padding:9px 6px;border-bottom:1px solid var(--line);font-s
     </label>
     <button class="btn primary big" id="loginBtn">Sign in</button>
     <p id="loginMsg" class="msg" role="status"></p>
+    <button class="btn big" id="showSignupBtn">New here? Create account</button>
+    <div id="signupBox" hidden>
+      <label class="field">Name<input id="sName" type="text" autocomplete="name" style="width:100%"></label>
+      <label class="field">Confirm password<input id="sPass2" type="password" autocomplete="new-password" style="width:100%"></label>
+      <p class="muted" style="font-size:15px">Use the email and password above. The password must be at least 8 characters.</p>
+      <button class="btn primary big" id="signupBtn">Create account</button>
+    </div>
   </div>
 </section>
 
@@ -714,6 +721,31 @@ async function loadMe(){
   }catch(e){ state.me=null; }
   return state.me;
 }
+async function signUp(name, email, password){
+  await pbFetch("/api/collections/users/records", {method:"POST", body:JSON.stringify({name, email, password, passwordConfirm:password})});
+  await signIn(email, password);
+}
+$("showSignupBtn").addEventListener("click", ()=>{ $("signupBox").hidden=false; $("showSignupBtn").hidden=true; });
+$("signupBtn").addEventListener("click", async ()=>{
+  const btn=$("signupBtn"), email=$("lEmail").value.trim(), pass=$("lPass").value, pass2=$("sPass2").value, name=$("sName").value.trim();
+  if(!name){ $("loginMsg").textContent="Enter your name."; return; }
+  if(!email){ $("loginMsg").textContent="Enter your email above."; return; }
+  if(pass.length<8){ $("loginMsg").textContent="Password must be at least 8 characters."; return; }
+  if(pass!==pass2){ $("loginMsg").textContent="The two passwords do not match."; return; }
+  btn.disabled=true; $("loginMsg").textContent="Creating account...";
+  try{
+    await signUp(name, email, pass);
+    $("lPass").value=""; $("sPass2").value="";
+    await loadMe();
+    state.profile=loadProfile();
+    $("who").textContent="Signed in as "+state.user.name;
+    $("setupMsg").textContent = state.profile ? "" : "Set up your face once so the app can confirm it's you.";
+    showScreen("setup"); renderCards();
+  }catch(e){
+    $("loginMsg").textContent="Could not create account. "+((e&&e.message)||String(e));
+  }
+  btn.disabled=false;
+});
 $("loginBtn").addEventListener("click", async ()=>{
   const btn=$("loginBtn"); btn.disabled=true; $("loginMsg").textContent="Signing in...";
   try{
