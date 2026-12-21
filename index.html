@@ -242,7 +242,14 @@ th{font-size:14px;color:var(--muted);font-weight:600}
     <div class="tab on" id="tab-train">
       <h1 id="hello">Train</h1>
       <div class="stats" id="trainStats"></div>
+      <div id="sharedBox"></div>
       <div id="pickBox"></div>
+      <div class="panel">
+        <h3>Not sure what to pick?</h3>
+        <p class="muted small">The coach can guess the movement from your first few reps, live or from a video you recorded earlier. It tells apart about ten basic patterns, not individual machines.</p>
+        <div class="row"><button class="btn" id="autoBtn">Detect my exercise</button><button class="btn" id="videoBtn">Analyse a video</button></div>
+        <input type="file" id="videoFile" accept="video/*" hidden>
+      </div>
       <h2>Exercises</h2>
       <input class="inp" id="search" type="search" placeholder="Search: squat, core, no equipment" aria-label="Search exercises" style="margin:0 0 10px">
       <div class="chips" id="catChips" role="group" aria-label="Body area"></div>
@@ -294,6 +301,7 @@ th{font-size:14px;color:var(--muted);font-weight:600}
         <button class="btn small" id="voiceTest">Play a sample</button>
         <p class="muted small" style="margin:10px 0 0">The voices come from this phone. On iPhone, better ones can be downloaded in Settings, Accessibility, Spoken Content, Voices: pick an English voice marked Enhanced or Premium, then choose it here.</p>
         <label class="check"><input type="checkbox" id="cVoice"><span>Coach voice<small>Speaks corrections, set changes and rest.</small></span></label>
+        <label class="check"><input type="checkbox" id="cCmd"><span>Voice commands (experimental)<small id="cmdState">Say: pause, resume, end set, skip rest, one more minute, two left, finish workout. Needs the microphone.</small></span></label>
         <label class="check"><input type="checkbox" id="cCount"><span>Count reps out loud<small>Also calls "two more" and "last one".</small></span></label>
       </div>
       <div class="panel">
@@ -304,6 +312,7 @@ th{font-size:14px;color:var(--muted);font-weight:600}
           <option value="comfort">Comfortable range: posture checks only</option>
         </select></label>
         <label class="check"><input type="checkbox" id="cTempo"><span>Tempo<small>Flags reps that are rushed for your goal.</small></span></label>
+        <label class="check"><input type="checkbox" id="cThree"><span>3D joint angles (experimental)<small>Uses the pose model's depth estimate, so angles depend less on where the camera stands. Depth from one phone camera is rough. Turn it off if scores look wrong.</small></span></label>
         <label class="check"><input type="checkbox" id="cAuto"><span>Rest automatically<small>Ends the set at your target reps and starts the rest timer.</small></span></label>
         <label class="check"><input type="checkbox" id="cFace"><span>Count only when it sees my face<small id="faceState"></small></span></label>
         <button class="btn small" id="enrollBtn" style="margin-top:12px">Set up my face</button>
@@ -337,7 +346,18 @@ th{font-size:14px;color:var(--muted);font-weight:600}
     <div class="stack">
       <button class="btn primary wide" id="shStart">Start this exercise</button>
       <button class="btn wide" id="shAdd">Add to my program</button>
+      <div class="row"><button class="btn quiet" id="shVideo">Analyse a video</button><button class="btn quiet" id="shLink">Link and QR code</button></div>
     </div>
+  </div>
+</div>
+
+<div class="backdrop" id="qrBack" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="qrTitle">
+    <div class="sheethead"><h2 id="qrTitle"></h2><button class="btn small quiet" id="qrClose">Close</button></div>
+    <p class="muted small" id="qrHelp"></p>
+    <div id="qrBox" style="max-width:260px;margin:10px auto"></div>
+    <p class="small" id="qrUrl" style="word-break:break-all"></p>
+    <button class="btn wide" id="qrCopy">Copy link</button>
   </div>
 </div>
 
@@ -628,6 +648,47 @@ for(const [k,name,base] of BW){
   BWBASE[k]=base;
 }
 
+/* Equipment variants: [key, name, base movement, equipment]. Each is judged with its base movement's checks, and the app says so. */
+const VARIANTS = [
+  ["bb_backsquat","Barbell back squat","squat","Barbell"],["bb_frontsquat","Barbell front squat","squat","Barbell"],["bb_boxsquat","Barbell box squat","squat","Barbell"],
+  ["bb_deadlift","Barbell deadlift","hinge","Barbell"],["bb_rdl","Barbell Romanian deadlift","hinge","Barbell"],["bb_sumodl","Sumo deadlift","hinge","Barbell"],
+  ["bb_goodmorning","Barbell good morning","hinge","Barbell"],["bb_hipthrust","Barbell hip thrust","bridge","Barbell"],["bb_glutebridge","Barbell glute bridge","bridge","Barbell"],
+  ["bb_lunge","Barbell lunge","lunge","Barbell"],["bb_splitsquat","Barbell split squat","lunge","Barbell"],["bb_ohp","Barbell overhead press","press","Barbell"],
+  ["bb_pushpress","Push press","press","Barbell"],["bb_curl","Barbell curl","curl","Barbell"],["bb_ezcurl","EZ-bar curl","curl","Barbell"],
+  ["bb_row","Barbell bent-over row","row","Barbell"],["bb_bench","Barbell bench press","chestpress","Barbell"],["bb_inclinebench","Incline barbell bench press","chestpress","Barbell"],
+  ["bb_closegrip","Close-grip bench press","chestpress","Barbell"],["bb_skull","Skull crusher","overhead","Barbell"],
+  ["db_goblet","Goblet squat","squat","Dumbbells"],["db_squat","Dumbbell squat","squat","Dumbbells"],["db_rdl","Dumbbell Romanian deadlift","hinge","Dumbbells"],
+  ["db_deadlift","Dumbbell deadlift","hinge","Dumbbells"],["db_lunge","Dumbbell lunge","lunge","Dumbbells"],["db_reverselunge","Dumbbell reverse lunge","lunge","Dumbbells"],
+  ["db_walklunge","Dumbbell walking lunge","lunge","Dumbbells"],["db_bulgarian","Dumbbell Bulgarian split squat","lunge","Dumbbells"],["db_stepup","Dumbbell step-up","lunge","Dumbbells"],
+  ["db_bench","Dumbbell bench press","chestpress","Dumbbells"],["db_inclinebench","Incline dumbbell press","chestpress","Dumbbells"],["db_floorpress","Dumbbell floor press","chestpress","Dumbbells"],
+  ["db_arnold","Arnold press","press","Dumbbells"],["db_seatedpress","Seated dumbbell press","press","Dumbbells"],["db_frontraise","Dumbbell front raise","raise","Dumbbells"],
+  ["db_rearfly","Rear delt fly","reverse","Dumbbells"],["db_row","One-arm dumbbell row","row","Dumbbells"],["db_concentration","Concentration curl","curl","Dumbbells"],
+  ["db_preacher","Dumbbell preacher curl","curl","Dumbbells"],["db_zottman","Zottman curl","curl","Dumbbells"],["db_kickback","Triceps kickback","pushdown","Dumbbells"],
+  ["db_overheadext","Dumbbell overhead triceps extension","overhead","Dumbbells"],["db_hipthrust","Dumbbell hip thrust","bridge","Dumbbells"],
+  ["cb_curl","Cable curl","curl","Cables"],["cb_barpushdown","Straight-bar pushdown","pushdown","Cables"],["cb_overhead","Cable overhead extension","overhead","Cables"],
+  ["cb_row","Cable row","row","Cables"],["cb_highrow","High cable row","row","Cables"],["cb_lateral","Cable lateral raise","raise","Cables"],
+  ["cb_frontraise","Cable front raise","raise","Cables"],["cb_pullthrough","Cable pull-through","hinge","Cables"],["cb_crunch","Cable crunch","crunch","Cables"],
+  ["cb_press","Standing cable press","chestpress","Cables"],["cb_closepulldown","Close-grip pulldown","pulldown","Cables"],["cb_widepulldown","Wide-grip pulldown","pulldown","Cables"],
+  ["cb_singlepulldown","Single-arm pulldown","pulldown","Cables"],
+  ["kb_goblet","Kettlebell goblet squat","squat","Kettlebell"],["kb_sumo","Kettlebell sumo squat","squat","Kettlebell"],["kb_deadlift","Kettlebell deadlift","hinge","Kettlebell"],
+  ["kb_rdl","Kettlebell Romanian deadlift","hinge","Kettlebell"],["kb_swing","Kettlebell swing","hinge","Kettlebell"],["kb_press","Kettlebell press","press","Kettlebell"],
+  ["kb_row","Kettlebell row","row","Kettlebell"],["kb_lunge","Kettlebell lunge","lunge","Kettlebell"],
+  ["bd_squat","Band squat","squat","Bands"],["bd_row","Band row","row","Bands"],["bd_press","Band overhead press","press","Bands"],["bd_curl","Band curl","curl","Bands"],
+  ["bd_pushdown","Band pushdown","pushdown","Bands"],["bd_lateral","Band lateral raise","raise","Bands"],["bd_facepull","Band face pull","facepull","Bands"],
+  ["bd_pulldown","Band pulldown","pulldown","Bands"],["bd_goodmorning","Band good morning","hinge","Bands"],["bd_chestpress","Band chest press","chestpress","Bands"],
+  ["bd_glutebridge","Band glute bridge","bridge","Bands"],
+  ["mc_hack","Hack squat machine","legpress","Machines"],["mc_smithsquat","Smith machine squat","squat","Machines"],["mc_smithbench","Smith machine bench press","chestpress","Machines"],
+  ["mc_shoulderpress","Shoulder press machine","press","Machines"],["mc_inclinepress","Incline chest press machine","chestpress","Machines"],["mc_assistedpullup","Assisted pull-up machine","pulldown","Machines"],
+  ["mc_lowrow","Low row machine","row","Machines"],["mc_tbar","T-bar row","row","Machines"],["mc_lyinglegcurl","Lying leg curl","legcurl","Machines"],
+  ["mc_preacher","Preacher curl machine","curl","Machines"],["mc_backext","Back extension machine","hinge","Machines"],["mc_latraise","Lateral raise machine","raise","Machines"],
+  ["mc_reardelt","Rear delt machine","reverse","Machines"]
+];
+for(const [k,name,base,group] of VARIANTS){
+  EX[k]={...EX[base], name, group};
+  REF[k]=REF[base];
+  BWBASE[k]=base;
+}
+
 const state = {ex:"squat", phase:"rest", work:null, reps:0, setScores:[], setEvents:[], frames:[], frameN:0,
   blocks:{}, running:false, facing:"user", stream:null, wake:null, voice:true, raf:0, sm:null,
   landmarker:null, trace:[], weight:null, faceOK:false, faceAt:0, faceBusy:false, profile:null, tick:0};
@@ -650,14 +711,15 @@ function pid(){
   return p.some(x=>x.id===id) ? id : p[0].id;
 }
 function personName(){ return state.user ? state.user.name : people().find(x=>x.id===pid()).name; }
-const DEFAULTS={goal:"general", level:"beginner", place:"gym", style:"encouraging", voice:true, count:true, tempo:true, range:"full", autoRest:true, face:false, onboarded:false};
+const DEFAULTS={goal:"general", level:"beginner", place:"gym", style:"encouraging", voice:true, count:true, tempo:true, range:"full", autoRest:true, face:false, three:false, commands:false, onboarded:false};
 function coach(){ return {...DEFAULTS, ...ls.get("formcheck-coach-"+pid(),{})}; }
 function setCoach(patch){ ls.set("formcheck-coach-"+pid(), {...coach(), ...patch}); }
-function hist(){
-  const h=ls.get(HKEY+"-"+pid(),null);
+function histOf(id,isUser){
+  const h=ls.get(HKEY+"-"+id,null);
   if(h!==null) return h;
-  return (state.user || pid()==="local") ? ls.get(HKEY,[]) : [];
+  return (isUser || id==="local") ? ls.get(HKEY,[]) : [];
 }
+function hist(){ return histOf(pid(), !!state.user); }
 function saveHistory(entries){ ls.set(HKEY+"-"+pid(), [...entries, ...hist()].slice(0,400)); }
 function weights(){ return ls.get("formcheck-w-"+pid(),{}); }
 function myProgram(){ return ls.get("formcheck-myprog-"+pid(),[]).filter(k=>EX[k]); }
@@ -680,7 +742,7 @@ function dose(){
 /* Checks that ask for more range. Skipped when the user picks a comfortable range. */
 const ROM=/a little lower|little more|higher|Hinge lower|all the way|to shoulder height|further|fully|in to your face/;
 /* Moves that are meant to be quick. No tempo check on these. */
-const FAST=/jump|burpee|high knees|jack|skater|mountain|clap|sprawl|flutter|pulse|bear crawl/i;
+const FAST=/jump|burpee|high knees|jack|skater|mountain|clap|sprawl|flutter|pulse|bear crawl|swing|push press/i;
 
 const PROGRAMS=[
   {id:"push", place:"gym", name:"Push day", about:"Chest, shoulders and triceps.", ex:["chestpress","press","raise","pushdown"]},
@@ -737,8 +799,8 @@ function draw(pn,bad){
 
 /* ---------- pose maths ---------- */
 function angle(a,b,c){
-  const v1={x:a.x-b.x,y:a.y-b.y}, v2={x:c.x-b.x,y:c.y-b.y};
-  const d=v1.x*v2.x+v1.y*v2.y, m=Math.hypot(v1.x,v1.y)*Math.hypot(v2.x,v2.y)+1e-9;
+  const v1={x:a.x-b.x,y:a.y-b.y,z:(a.z||0)-(b.z||0)}, v2={x:c.x-b.x,y:c.y-b.y,z:(c.z||0)-(b.z||0)};
+  const d=v1.x*v2.x+v1.y*v2.y+v1.z*v2.z, m=Math.hypot(v1.x,v1.y,v1.z)*Math.hypot(v2.x,v2.y,v2.z)+1e-9;
   return Math.acos(Math.max(-1,Math.min(1,d/m)))*180/Math.PI;
 }
 function smooth(lm){
@@ -754,17 +816,24 @@ function smooth(lm){
 const VIS=0.5;
 const angOf=(a,b,c)=>a&&b&&c ? angle(a,b,c) : null;
 function sidePts(asp,I){
-  const sm=state.sm, J={S:I.s,E:I.e,W:I.w,P:I.h,K:I.k,A:I.a}, p={}; let vis=0, n=0;
-  for(const k in J) if(sm[J[k]].v>=VIS){ p[k]={x:sm[J[k]].x*asp, y:sm[J[k]].y}; vis+=sm[J[k]].v; n++; }
-  return {p, n, conf:n?vis/n:0};
+  const sm=state.sm, w3=state.w3, J={S:I.s,E:I.e,W:I.w,P:I.h,K:I.k,A:I.a}, p={}, q={}; let vis=0, n=0;
+  for(const k in J) if(sm[J[k]].v>=VIS){
+    p[k]={x:sm[J[k]].x*asp, y:sm[J[k]].y};
+    if(w3 && w3[J[k]]) q[k]=w3[J[k]];
+    vis+=sm[J[k]].v; n++;
+  }
+  return {p, q:w3?q:null, n, conf:n?vis/n:0};
 }
-/* Metrics for one side. Anything that needs a joint the camera cannot see is null, not a guess. */
-function sideVals(p){
+/* Metrics for one side. Anything that needs a joint the camera cannot see is null, not a guess.
+   p holds image points. q, when given, holds 3D points in metres and is used for the joint angles and torso lean. */
+function sideVals(p,q){
   const torso = p.S&&p.P ? Math.hypot(p.S.x-p.P.x,p.S.y-p.P.y) : null;
+  const a = q || p;
+  let lean = torso ? Math.atan2(Math.abs(p.S.x-p.P.x),Math.abs(p.S.y-p.P.y))*180/Math.PI : null;
+  if(q && q.S && q.P) lean=Math.atan2(Math.hypot(q.S.x-q.P.x,q.S.z-q.P.z), Math.abs(q.S.y-q.P.y))*180/Math.PI;
   return {torso,
-    knee:angOf(p.P,p.K,p.A), elbow:angOf(p.S,p.E,p.W), hip:angOf(p.S,p.P,p.K), body:angOf(p.S,p.P,p.A),
-    raise:angOf(p.P,p.S,p.E),
-    lean:torso ? Math.atan2(Math.abs(p.S.x-p.P.x),Math.abs(p.S.y-p.P.y))*180/Math.PI : null,
+    knee:angOf(a.P,a.K,a.A), elbow:angOf(a.S,a.E,a.W), hip:angOf(a.S,a.P,a.K), body:angOf(a.S,a.P,a.A),
+    raise:angOf(a.P,a.S,a.E), lean,
     lift:torso&&p.A ? (p.A.y-p.P.y)/torso : null,
     drift:torso&&p.E ? Math.abs(p.E.x-p.S.x)/torso : null};
 }
@@ -772,7 +841,7 @@ function sideVals(p){
    Front view: left and right are measured separately, torso lean is not observable. */
 function metrics(asp){
   const sm=state.sm;
-  const L=sidePts(asp,IDX.L), R=sidePts(asp,IDX.R), lv=sideVals(L.p), rv=sideVals(R.p);
+  const L=sidePts(asp,IDX.L), R=sidePts(asp,IDX.R), lv=sideVals(L.p,L.q), rv=sideVals(R.p,R.q);
   const N = sm[0].v>=VIS ? {x:sm[0].x*asp, y:sm[0].y} : null;
   const front = lv.torso && rv.torso && Math.hypot(L.p.S.x-R.p.S.x, L.p.S.y-R.p.S.y) > 0.5*(lv.torso+rv.torso)/2;
   if(front){
@@ -785,7 +854,7 @@ function metrics(asp){
     const pts={...L.p}; for(const k in R.p) pts[k+"2"]=R.p[k]; if(N) pts.N=N;
     return {view:"front", far:tor<0.15, pts, conf:(L.conf*L.n+R.conf*R.n)/(L.n+R.n),
       knee:avg("knee"), elbow:avg("elbow"), hip:avg("hip"), body:avg("body"), raise:avg("raise"), lift:avg("lift"), drift:avg("drift"),
-      lean:null,
+      lean:state.w3 ? avg("lean") : null,
       tilt:Math.atan2(Math.abs(L.p.S.y-R.p.S.y), Math.abs(L.p.S.x-R.p.S.x))*180/Math.PI,
       valgus: vl===null&&vr===null ? null : Math.max(vl||0, vr||0),
       asym:{knee:diff("knee"), elbow:diff("elbow"), raise:diff("raise"), hip:diff("hip")}};
@@ -946,26 +1015,57 @@ function recordFrame(pn,bad,prog){
   if(state.frameN%3!==0 || state.frames.length>=3000) return;
   state.frames.push({t:performance.now(), p:pn, bad:[...bad], v:prog});
 }
+/* Builds the weighted list of checks for one rep. Pure: no page state, so it can be tested on its own.
+   Range is judged from how far the rep went (peak, 0 to 1). Checks that read a measurement missing from w are returned as unseen. */
+function scoreRep(ex, w, o){
+  const items=[], unseen=[], keys=checkKeys(ex.checks);
+  let romText="";
+  ex.checks(w).forEach((ch,i)=>{
+    if(ROM.test(ch.text)){ romText=romText||ch.text; return; }
+    if(!(keys[i]||[]).every(k=>k in w.min)){ unseen.push(ch.text); return; }
+    items.push({kind:"posture", wt:2, ok:!!ch.ok, text:ch.text});
+  });
+  if(o.range!=="comfort"){
+    const full = o.range==="own" ? Math.min(1, o.cal||1) : 1;
+    items.push({kind:"range", wt:2, ok:o.peak>=0.85*full, text:romText||"Use your full range"});
+  }
+  if(o.tempo && !FAST.test(ex.name)) items.push({kind:"tempo", wt:1, ok:o.dur>=o.minRep, text:"Slow down and control the movement"});
+  if(o.asym!==null && o.asym!==undefined) items.push({kind:"symmetry", wt:1, ok:Math.abs(o.asym)<=15, text:"Left and right sides are uneven"});
+  const tot=items.reduce((a,x)=>a+x.wt,0);
+  return {items, unseen, score: tot ? items.reduce((a,x)=>a+(x.ok?x.wt:0),0)/tot : 1};
+}
+/* Guesses the movement pattern from a few seconds of samples. Returns a base exercise key, or null when it can't tell. */
+function classify(buf){
+  const vals=k=>buf.map(b=>b[k]).filter(x=>x!==null && x!==undefined);
+  const rng=k=>{ const v=vals(k); return v.length>5 ? Math.max(...v)-Math.min(...v) : 0; };
+  const avgOf=k=>{ const v=vals(k); return v.length ? v.reduce((a,b)=>a+b,0)/v.length : null; };
+  const r={knee:rng("knee"), elbow:rng("elbow"), hip:rng("hip"), raise:rng("raise"), lean:rng("lean"), lift:rng("lift"), drift:rng("drift")};
+  const lean=avgOf("lean"), up=avgOf("wristUp");
+  if(lean!==null && lean>60){
+    if(r.elbow>50) return "pushup";
+    if(r.lift>0.25 || r.hip>30) return "bridge";
+    return null;
+  }
+  if(r.knee>50 && r.hip>35) return "squat";
+  if(r.hip>40) return "hinge";
+  if(r.elbow>60){
+    if(up!==null && up>0.5) return "press";
+    return r.drift<0.3 ? "curl" : "row";
+  }
+  if(r.raise>45) return "raise";
+  if(r.knee>50) return "legext";
+  if(r.lean>20) return "crunch";
+  return null;
+}
 /* Scores one rep. Each check has a weight; checks whose measurement was not visible are left out and listed as not judged. */
 function finishRep(){
   const ex=EX[state.ex], c=state.coach, w=state.work;
   const dur=(performance.now()-state.workAt)/1000;
   state.phase="rest"; state.work=null;
   if(dur<0.3 || state.peak<0.5){ state.peak=0; return; }
-  const items=[], keys=checkKeys(ex.checks);
+  const {items, unseen:unseenNow}=scoreRep(ex, w, {peak:state.peak, dur, asym:state.asymPeak, range:c.range, cal:state.cal[state.ex], tempo:c.tempo, minRep:state.dose.minRep});
   const unseen=state.unseen[state.ex]=state.unseen[state.ex]||{};
-  let romText="";
-  ex.checks(w).forEach((ch,i)=>{
-    if(ROM.test(ch.text)){ romText=romText||ch.text; return; }
-    if(!(keys[i]||[]).every(k=>k in w.min)){ unseen[ch.text]=state.repView; return; }
-    items.push({kind:"posture", wt:2, ok:!!ch.ok, text:ch.text});
-  });
-  if(c.range!=="comfort"){
-    const full = c.range==="own" ? Math.min(1, state.cal[state.ex]||1) : 1;
-    items.push({kind:"range", wt:2, ok:state.peak>=0.85*full, text:romText||"Use your full range"});
-  }
-  if(c.tempo && !FAST.test(ex.name)) items.push({kind:"tempo", wt:1, ok:dur>=state.dose.minRep, text:"Slow down and control the movement"});
-  if(state.asymPeak!==null) items.push({kind:"symmetry", wt:1, ok:Math.abs(state.asymPeak)<=15, text:"Left and right sides are uneven"});
+  for(const t of unseenNow) unseen[t]=state.repView;
   const bad=items.filter(x=>!x.ok);
   const tot=items.reduce((a,x)=>a+x.wt,0);
   const score=tot ? items.reduce((a,x)=>a+(x.ok?x.wt:0),0)/tot : 1;
@@ -1049,6 +1149,7 @@ function pauseWorkout(){
   const st=state.plan[state.step];
   $("pauseInfo").textContent = state.resting ? `${EX[state.ex].name}. Your rest timer is on hold.` : `${EX[state.ex].name}, ${state.reps} of ${st.reps} reps. Your count is kept.`;
   $("pauseBox").hidden=false;
+  if(state.fileUrl) $("video").pause();
   releaseWake();
 }
 function resumeWorkout(){
@@ -1058,8 +1159,32 @@ function resumeWorkout(){
   state.startedAt+=gap; state.startAt+=gap; state.faceAt+=gap;
   state.phase="rest"; state.work=null; state.sm=null;
   requestWake();
+  if(state.fileUrl) $("video").play().catch(()=>{});
   if(state.resting){ state.restEnd=Date.now()+state.restLeft; tickRest(); }
   else{ setCue("Start when you are ready.",""); say("Back to it."); }
+}
+/* Detect-my-exercise mode: watch a few seconds of movement, then pick the pattern and start counting. */
+function autoStep(m,pn){
+  draw(pn,new Set());
+  const now=performance.now(), P=m.pts;
+  state.autoBuf.push({t:now, knee:m.knee, elbow:m.elbow, hip:m.hip, raise:m.raise, lean:m.lean, lift:m.lift, drift:m.drift, wristUp:P.W&&P.S ? (P.W.y<P.S.y?1:0) : null});
+  while(state.autoBuf.length && now-state.autoBuf[0].t>6000) state.autoBuf.shift();
+  const guess=classify(state.autoBuf);
+  if(!state.autoT0){
+    if(guess) state.autoT0=now;
+    setCue("Start your exercise. I'll work out which one it is.","");
+    return;
+  }
+  if(now-state.autoT0<3000){ setCue("Watching your movement.","good"); return; }
+  if(guess){
+    state.auto=false; state.plan[0]={...state.plan[0], ex:guess}; state.ex=guess; state.title=EX[guess].name;
+    resetSet();
+    setCue(`Looks like: ${EX[guess].name}. Counting from now.`,"good");
+    say(`Looks like ${EX[guess].name.replace(/\s*\(.*\)/,"")}. Counting from now. Change it at the top if I'm wrong.`);
+  }else if(now-state.autoT0>12000){
+    state.auto=false; resetSet();
+    setCue("I can't tell which exercise this is. Pick it at the top.","warn");
+  }
 }
 function positionHint(m,pn){
   const xs=Object.values(pn).map(q=>q[0]), ys=Object.values(pn).map(q=>q[1]);
@@ -1075,14 +1200,17 @@ function onResults(res){
     return;
   }
   const lm=res.landmarks&&res.landmarks[0];
-  if(!lm){ state.sm=null; draw(null,new Set()); if(!state.resting) setCue("Step into view.","warn"); return; }
+  if(!lm){ state.sm=null; state.w3=null; draw(null,new Set()); if(!state.resting) setCue("Step into view.","warn"); return; }
   smooth(lm);
+  const wl=state.coach.three && res.worldLandmarks && res.worldLandmarks[0];
+  state.w3 = wl ? wl.map((q,i)=>{ const o=state.w3&&state.w3[i]; return o ? {x:o.x+(q.x-o.x)*0.5, y:o.y+(q.y-o.y)*0.5, z:o.z+(q.z-o.z)*0.5} : {x:q.x,y:q.y,z:q.z}; }) : null;
   const cv=$("overlay"); const asp=cv.width/cv.height;
   const m=metrics(asp);
   if(!m){ draw(null,new Set()); if(!state.resting) setCue("I need to see your shoulders and hips. Step back or move the camera.","warn"); return; }
   const pn=normalize(m.pts,asp);
   if(m.far){ draw(pn,new Set()); if(!state.resting) setCue("Move closer to the camera.","warn"); return; }
   if(state.resting){ draw(pn,new Set()); return; }
+  if(state.auto){ autoStep(m,pn); return; }
   const ex=EX[state.ex], pk=pkeyOf(state.ex);
   const v=ex.primary(m);
   if(v===null || v===undefined || Number.isNaN(v)){
@@ -1115,6 +1243,43 @@ function onResults(res){
   else setCue("Next rep when ready.","");
 }
 
+/* ---------- voice commands (experimental) ---------- */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec=null;
+const NUMS={zero:0,none:0,no:0,one:1,two:2,three:3,four:4,five:4};
+function handleCommand(t){
+  if("speechSynthesis" in window && speechSynthesis.speaking) return;   /* don't react to the coach's own voice */
+  if(/\b(finish|stop|end) (the )?workout\b/.test(t)) return stopWorkout();
+  if(state.paused){ if(/\b(resume|continue|go on|carry on)\b/.test(t)) resumeWorkout(); return; }
+  if(/\bpause\b|\bhold on\b/.test(t)) return pauseWorkout();
+  if(state.resting){
+    const n=t.match(/\b(zero|none|no|one|two|three|four|five|[0-5])\b.*\b(left|more|reserve|tank)\b/);
+    if(n && state.lastSet){
+      const v=Math.min(4, n[1] in NUMS ? NUMS[n[1]] : Number(n[1]));
+      state.lastSet.rir=v;
+      $("rirRow").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed", String(Number(x.dataset.rir)===v)));
+      return;
+    }
+    if(/\b(minute|more time|longer)\b/.test(t)){ state.restEnd+=60000; state.restSaid=false; return; }
+    if(/\b(skip|next set|start|ready|go)\b/.test(t)) return endRest();
+    return;
+  }
+  if(/\b(end|finish|stop) (the |my )?set\b|\bset done\b|\bnext set\b/.test(t)) return endSet();
+  if(/\b(what did i do wrong|last rep|repeat)\b/.test(t)){ const f=$("feedback").textContent; say(f || "Nothing flagged yet."); }
+}
+function startListening(){
+  if(!SR || !state.coach.commands || state.file) return;
+  stopListening();
+  try{
+    rec=new SR(); rec.continuous=true; rec.interimResults=false; rec.lang="en-US";
+    rec.onresult=e=>{ for(let i=e.resultIndex;i<e.results.length;i++) if(e.results[i].isFinal) handleCommand(e.results[i][0].transcript.toLowerCase().trim()); };
+    rec.onerror=e=>{ if(e.error==="not-allowed" || e.error==="service-not-allowed"){ const r=rec; rec=null; try{ r.abort(); }catch(x){} $("tip").textContent="Voice commands are off: the microphone was not allowed."; } };
+    rec.onend=()=>{ const r=rec; if(r && state.running) setTimeout(()=>{ if(rec===r) try{ r.start(); }catch(x){} }, 400); };
+    rec.start();
+  }catch(e){ rec=null; }
+}
+function stopListening(){ const r=rec; rec=null; if(r) try{ r.abort(); }catch(e){} }
+
 /* ---------- model and camera ---------- */
 async function loadModel(){
   if(state.landmarker) return;
@@ -1130,9 +1295,21 @@ async function loadModel(){
 }
 function stopStream(){
   if(state.stream){ state.stream.getTracks().forEach(t=>t.stop()); state.stream=null; }
+  if(state.fileUrl){ const v=$("video"); v.pause(); v.removeAttribute("src"); v.load(); URL.revokeObjectURL(state.fileUrl); state.fileUrl=null; }
 }
 async function openCamera(){
   stopStream();
+  const video0=$("video");
+  if(state.file){
+    /* Recorded video: play the file through the same analysis as the live camera. */
+    video0.srcObject=null; video0.src=state.fileUrl=URL.createObjectURL(state.file);
+    video0.onended=()=>{ if(state.running) stopWorkout(); };
+    await video0.play();
+    const cv0=$("overlay"); cv0.width=video0.videoWidth; cv0.height=video0.videoHeight;
+    $("stage").classList.remove("mirror"); $("stage").classList.add("fit");
+    return;
+  }
+  video0.onended=null;
   state.stream = await navigator.mediaDevices.getUserMedia({
     video:{facingMode:state.facing, width:{ideal:1280}, height:{ideal:720}}, audio:false
   });
@@ -1157,9 +1334,13 @@ function loop(){
 async function requestWake(){ try{ state.wake=await navigator.wakeLock.request("screen"); }catch(e){} }
 function releaseWake(){ try{ state.wake&&state.wake.release(); }catch(e){} state.wake=null; }
 
-async function startSession(plan,title){
+async function startSession(plan,title,opt={}){
   unlockVoice();
   state.coach=coach(); state.dose=dose(); state.voice=state.coach.voice;
+  state.file=opt.file||null; state.auto=!!opt.auto; state.autoBuf=[]; state.autoT0=0; state.w3=null;
+  if(state.file){ state.coach={...state.coach, autoRest:false, face:false}; state.voice=false; }
+  $("stage").classList.toggle("fit", !!state.file); $("fitBtn").textContent=state.file?"Fill screen":"Full view";
+  $("switchCam").hidden=!!state.file;
   state.plan=plan.map(s=>({...s})); state.step=0; state.setIdx=0; state.title=title; state.ex=plan[0].ex;
   state.blocks={}; state.issues={}; state.unseen={}; state.lastSet=null; state.cal=ls.get("formcheck-cal-"+pid(),{}); state.frames=[]; state.sm=null; state.frameN=0; state.resting=false; state.paused=false; $("pauseBox").hidden=true;
   state.faceAt=0; state.startAt=performance.now(); state.startedAt=Date.now();
@@ -1182,6 +1363,8 @@ async function startSession(plan,title){
   state.running=true;
   const st=state.plan[0];
   setCue("Get in position.","");
+  startListening();
+  if(state.auto){ say("Start your exercise. I'll work out which one it is."); loop(); requestWake(); return; }
   say(`${rnd(["Alright.","Okay.","Here we go."])} ${EX[st.ex].name}, ${st.sets} sets of ${st.reps}. Get in position and start when you're ready.`);
   loop(); requestWake();
 }
@@ -1196,7 +1379,7 @@ function stopWorkout(){
   state.running=false; state.resting=false; state.paused=false; $("pauseBox").hidden=true;
   clearTimeout(state.restT); $("rest").hidden=true;
   cancelAnimationFrame(state.raf);
-  stopStream(); releaseWake();
+  stopStream(); releaseWake(); stopListening();
   logSet();
   showSummary();
 }
@@ -1351,10 +1534,11 @@ function enterApp(){
   }
   flt.eq = coach().place==="home" ? "Bodyweight" : "";
   showScreen("app"); renderAll();
+  if(state.linkEx){ const k=state.linkEx; state.linkEx=null; showTab("train"); openSheet(k); }
 }
 
 /* ---------- library: categories, tiers, filters ---------- */
-const EQUIP_LABEL={Body:"Bodyweight",Bodyweight:"Bodyweight",Dumbbells:"Dumbbell",Machines:"Machine"};
+const EQUIP_LABEL={Body:"Bodyweight",Bodyweight:"Bodyweight",Dumbbells:"Dumbbell",Machines:"Machine",Barbell:"Barbell",Cables:"Cable",Kettlebell:"Kettlebell",Bands:"Band"};
 const CAT_OF={squat:"Legs & glutes",lunge:"Legs & glutes",bridge:"Legs & glutes",hinge:"Legs & glutes",legpress:"Legs & glutes",legext:"Legs & glutes",legcurl:"Legs & glutes",
   pushup:"Chest & triceps",chestpress:"Chest & triceps",diamond:"Chest & triceps",pushdown:"Arms",overhead:"Arms",curl:"Arms",hammer:"Arms",incline:"Arms",
   pulldown:"Back",row:"Back",press:"Shoulders",raise:"Shoulders",facepull:"Shoulders",reverse:"Shoulders",crunch:"Core"};
@@ -1371,7 +1555,7 @@ const TIER3=new Set(["crunch","bw_crunch","bw_bicycle","bw_russian","bw_toetouch
   "bw_situp","bw_vup","bw_reversecrunch","bw_legraise","bw_kneetuck","bw_hangknee","bw_burpee","bw_tuckjump","bw_boxjump","bw_broadjump","bw_highknee",
   "bw_jumpingjack","bw_starjump","bw_mountain","bw_bear","bw_sprawl","bw_clap","bw_shouldertap","bw_jumpsquat","bw_jumplunge","bw_skater",
   "bw_donkey","bw_fire","bw_kickback","bw_inchworm"]);
-const tierOf=k=>TIER1.has(k)?1:TIER3.has(k)?3:2;
+const tierOf=k=>TIER1.has(k)?1:TIER3.has(k)?3:(BWBASE[k] && EX[k].group!=="Bodyweight" ? (TIER1.has(BWBASE[k])?1:TIER3.has(BWBASE[k])?3:2) : 2);
 const catOf=k=>CAT_FIX[k]||CAT_OF[k]||CAT_OF[BWBASE[k]]||"Other";
 const eqOf=k=>EQUIP_LABEL[EX[k].group]||"Bodyweight";
 /* Bodyweight moves that still need something: a bar, bench, chair, box, towel or band. A wall does not count. */
@@ -1398,7 +1582,7 @@ function filteredKeys(){
 const chip=(attr,val,label,on)=>`<button class="chip" data-${attr}="${esc(val)}" aria-pressed="${on}">${esc(label)}</button>`;
 function renderList(){
   $("catChips").innerHTML = chip("cat","","All areas",flt.cat==="") + CATS.map(c=>chip("cat",c,c,flt.cat===c)).join("");
-  $("eqChips").innerHTML = chip("eq","None","No equipment",flt.eq==="None") + ["Bodyweight","Dumbbell","Machine"].map(e=>chip("eq",e,e,flt.eq===e)).join("")
+  $("eqChips").innerHTML = chip("eq","None","No equipment",flt.eq==="None") + ["Bodyweight","Dumbbell","Barbell","Cable","Kettlebell","Band","Machine"].map(e=>chip("eq",e,e,flt.eq===e)).join("")
     + ["1","2","3"].map(t=>chip("tier",t,"Plate "+t,flt.tier===t)).join("");
   const keys=filteredKeys();
   $("count").textContent = keys.length ? keys.length+" exercises" : "No exercises match. Clear a filter or shorten the search.";
@@ -1454,6 +1638,7 @@ const stepsHTML=(plan,rm)=>`<ul class="steps">${plan.map((s,i)=>`<li><span>${esc
 function renderTrain(){
   $("hello").textContent = personName()==="Me" ? "Train" : "Train, "+personName();
   statTiles($("trainStats"));
+  renderShared();
   const c=coach(), list=PROGRAMS.filter(p=>p.place===c.place);
   const sessions=new Set(hist().map(e=>e.date)).size;
   const p=list[sessions%list.length], plan=planFor(p.ex);
@@ -1470,7 +1655,7 @@ function renderPrograms(){
   let html=`<div class="panel"><h3>My program</h3>`;
   if(mine.length){
     const plan=planFor(mine);
-    html+=`${stepsHTML(plan,true)}<button class="btn primary wide" data-prog="mine">Start, about ${minutesFor(plan)} min</button>`;
+    html+=`${stepsHTML(plan,true)}<div class="stack"><button class="btn primary wide" data-prog="mine">Start, about ${minutesFor(plan)} min</button><button class="btn wide" data-prog="sharemine">Send to a client: link and QR code</button></div>`;
   }else{
     html+=`<p class="muted" style="margin:0">Build your own. Open any exercise in the Train tab and tap "Add to my program".</p>`;
   }
@@ -1508,7 +1693,8 @@ function renderProgress(){
 function renderCoach(){
   const c=coach(), d=dose();
   $("cGoal").value=c.goal; $("cLevel").value=c.level; $("cPlace").value=c.place; $("cStyle").value=c.style; $("cRange").value=c.range;
-  $("cVoice").checked=c.voice; $("cCount").checked=c.count; $("cTempo").checked=c.tempo; $("cAuto").checked=c.autoRest;
+  $("cVoice").checked=c.voice; $("cCount").checked=c.count; $("cTempo").checked=c.tempo; $("cAuto").checked=c.autoRest; $("cThree").checked=c.three; $("cCmd").checked=c.commands && !!SR;
+  if(!SR) $("cmdState").textContent="This browser does not support voice commands.";
   fillVoices();
   const hasFace=!!loadProfile();
   $("cFace").checked=c.face && hasFace;
@@ -1523,7 +1709,11 @@ function renderCoach(){
       <div class="row" style="grid-template-columns:1fr auto;margin-bottom:12px"><input class="inp" id="personRename" type="text" value="${esc(personName()==="Me"?"":personName())}" placeholder="Your name" aria-label="Your name" style="margin:0"><button class="btn" id="personSave">Save name</button></div>
       <p class="muted small">Each person gets their own goal, history and program. Trainers can add one profile per client.</p>
       <div class="row" style="grid-template-columns:1fr auto"><input class="inp" id="personNew" type="text" placeholder="Name" aria-label="New person's name" style="margin:0"><button class="btn" id="personAdd">Add person</button></div>
-      <button class="btn quiet wide" id="goLogin" style="margin-top:10px">Sign in with an Atlas account</button>`;
+      <button class="btn quiet wide" id="goLogin" style="margin-top:10px">Sign in with an Atlas account</button>
+      ${ps.length>1 ? `<h3 style="margin-top:18px">Everyone on this phone</h3><table><tr><th>Name</th><th>This week</th><th>Last session</th><th>Form</th></tr>${ps.map(p=>{
+        const h=histOf(p.id,false), st=statsOf(h);
+        return `<tr><td>${esc(p.name)}</td><td>${st.sessions} session${st.sessions===1?"":"s"}</td><td>${h.length?new Date(h[0].date).toLocaleDateString(undefined,{day:"numeric",month:"short"}):"-"}</td><td>${st.form===null?"-":st.form+"%"}</td></tr>`;
+      }).join("")}</table>` : ""}`;
   }
 }
 function renderWho(){
@@ -1541,6 +1731,41 @@ function renderAll(){
   else renderCoach();
 }
 
+/* ---------- links, QR codes and shared workouts ---------- */
+const BASE_URL=location.origin+location.pathname;
+function planLink(keys,name){
+  const d=dose();
+  return `${BASE_URL}?plan=${keys.join(".")}&s=${d.sets}&r=${d.reps}&t=${d.rest}&n=${encodeURIComponent(name)}`;
+}
+async function showQR(title,help,url){
+  $("qrTitle").textContent=title; $("qrHelp").textContent=help; $("qrUrl").textContent=url;
+  $("qrBox").innerHTML=""; $("qrCopy").textContent="Copy link"; $("qrBack").hidden=false;
+  try{
+    const lib=await import("https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/+esm");
+    const qr=(lib.default||lib)(0,"M"); qr.addData(url); qr.make();
+    $("qrBox").innerHTML=qr.createSvgTag({cellSize:6, margin:2, scalable:true});
+  }catch(e){ $("qrBox").innerHTML=`<p class="muted small">The QR code could not load. The link still works.</p>`; }
+}
+/* A link can open one exercise (?ex=key) or carry a whole workout (?plan=a.b.c&s=3&r=10&t=60&n=Name). */
+function readLink(){
+  const q=new URLSearchParams(location.search);
+  const ex=q.get("ex"); if(ex && EX[ex]) state.linkEx=ex;
+  const keys=(q.get("plan")||"").split(".").filter(k=>EX[k]).slice(0,12);
+  if(keys.length){
+    const num=(k,d,lo,hi)=>{ const v=parseInt(q.get(k),10); return Number.isFinite(v) ? Math.min(hi,Math.max(lo,v)) : d; };
+    const d=dose();
+    state.shared={name:(q.get("n")||"Shared workout").slice(0,60), plan:keys.map(k=>({ex:k, sets:num("s",d.sets,1,8), reps:num("r",d.reps,1,50), rest:num("t",d.rest,10,600)}))};
+  }
+  if(ex||keys.length) history.replaceState(null,"",location.pathname);
+}
+function renderShared(){
+  const sh=state.shared;
+  $("sharedBox").innerHTML = sh ? `<div class="panel" style="border:2px solid var(--blue)">
+    <p class="muted small" style="margin:0">Workout sent to you</p><h3>${esc(sh.name)}</h3>
+    ${stepsHTML(sh.plan)}
+    <div class="row"><button class="btn primary" data-prog="shared">Start, about ${minutesFor(sh.plan)} min</button><button class="btn quiet" data-prog="dismiss">Dismiss</button></div></div>` : "";
+}
+
 /* ---------- exercise sheet ---------- */
 let sheetKey=null;
 function openSheet(k){
@@ -1550,7 +1775,7 @@ function openSheet(k){
   $("shName").textContent=EX[k].name;
   $("shMeta").textContent=`${catOf(k)}, ${eqLabel(k)}`;
   $("shFig").innerHTML=thumbs(k);
-  $("shTip").textContent=EX[k].tip;
+  $("shTip").textContent=EX[k].tip + (BWBASE[k] ? ` Form checks for this move are the ones for the ${EX[BWBASE[k]].name.toLowerCase()} pattern.` : "");
   $("shDose").innerHTML=[[d.sets,"sets"],[d.reps,"reps"],[d.rest+" s","rest"]].map(([v,l])=>`<div><b>${v}</b><span>${l}</span></div>`).join("");
   const a=advice(last);
   $("shAdvice").hidden=!a;
@@ -1717,6 +1942,20 @@ $("catChips").addEventListener("click", onChip);
 $("eqChips").addEventListener("click", onChip);
 $("exList").addEventListener("click", e=>{ const b=e.target.closest("[data-ex]"); if(b) openSheet(b.dataset.ex); });
 $("shClose").addEventListener("click", ()=>{ keepWeight(); closeSheet(); });
+let videoFor=null;
+function pickVideo(k){ videoFor=k; $("videoFile").value=""; $("videoFile").click(); }
+$("videoFile").addEventListener("change", e=>{
+  const f=e.target.files&&e.target.files[0]; if(!f) return;
+  if(videoFor) startSession(planFor([videoFor]), EX[videoFor].name+" (video)", {file:f});
+  else startSession(planFor(["squat"]), "Video analysis", {file:f, auto:true});
+});
+$("autoBtn").addEventListener("click", ()=>startSession(planFor(["squat"]), "Detected exercise", {auto:true}));
+$("videoBtn").addEventListener("click", ()=>pickVideo(null));
+$("shVideo").addEventListener("click", ()=>{ const k=sheetKey; keepWeight(); closeSheet(); pickVideo(k); });
+$("shLink").addEventListener("click", ()=>{ const k=sheetKey; keepWeight(); closeSheet(); showQR(EX[k].name, "Print this code and put it on the machine or station. Scanning it opens this exercise with the person's own targets and last result.", `${BASE_URL}?ex=${k}`); });
+$("qrClose").addEventListener("click", ()=>{ $("qrBack").hidden=true; });
+$("qrBack").addEventListener("click", e=>{ if(e.target===$("qrBack")) $("qrBack").hidden=true; });
+$("qrCopy").addEventListener("click", async ()=>{ try{ await navigator.clipboard.writeText($("qrUrl").textContent); $("qrCopy").textContent="Link copied"; }catch(e){ $("qrCopy").textContent="Copy failed: select the link above"; } });
 $("sheetBack").addEventListener("click", e=>{ if(e.target===$("sheetBack")){ keepWeight(); closeSheet(); } });
 $("shStart").addEventListener("click", ()=>{ const k=sheetKey; keepWeight(); closeSheet(); startSession(planFor([k]), EX[k].name); });
 $("shAdd").addEventListener("click", ()=>{
@@ -1730,11 +1969,15 @@ function onProg(e){
   const rm=e.target.closest("[data-rm]");
   if(rm){ const m=myProgram(); m.splice(Number(rm.dataset.rm),1); setMyProgram(m); renderPrograms(); return; }
   const b=e.target.closest("[data-prog]"); if(!b) return;
+  if(b.dataset.prog==="shared"){ startSession(state.shared.plan, state.shared.name); return; }
+  if(b.dataset.prog==="dismiss"){ state.shared=null; renderShared(); return; }
+  if(b.dataset.prog==="sharemine"){ showQR("Share my program","Anyone who opens this link or scans the code gets this workout with the same sets, reps and rest. Send it to a client, or print it.", planLink(myProgram(),"Workout from "+(personName()==="Me"?"your trainer":personName()))); return; }
   if(b.dataset.prog==="mine"){ startSession(planFor(myProgram()), "My program"); return; }
   const p=PROGRAMS.find(x=>x.id===b.dataset.prog);
   startSession(planFor(p.ex), p.name);
 }
 $("pickBox").addEventListener("click", onProg);
+$("sharedBox").addEventListener("click", onProg);
 $("progList").addEventListener("click", onProg);
 
 $("whoBtn").addEventListener("click", ()=>showTab("coach"));
@@ -1820,7 +2063,7 @@ $("csvBtn").addEventListener("click", ()=>{
 const bind=(id,key,val)=>$(id).addEventListener("change", e=>{ setCoach({[key]:val(e.target)}); renderCoach(); });
 bind("cGoal","goal",t=>t.value); bind("cLevel","level",t=>t.value); bind("cPlace","place",t=>t.value);
 bind("cStyle","style",t=>t.value); bind("cRange","range",t=>t.value);
-bind("cVoice","voice",t=>t.checked); bind("cCount","count",t=>t.checked); bind("cTempo","tempo",t=>t.checked); bind("cAuto","autoRest",t=>t.checked);
+bind("cVoice","voice",t=>t.checked); bind("cCount","count",t=>t.checked); bind("cTempo","tempo",t=>t.checked); bind("cAuto","autoRest",t=>t.checked); bind("cThree","three",t=>t.checked); bind("cCmd","commands",t=>t.checked && !!SR);
 $("cPlace").addEventListener("change", e=>{ flt.eq = e.target.value==="home" ? "Bodyweight" : ""; });
 $("cFace").addEventListener("change", e=>{
   if(e.target.checked && !loadProfile()){ e.target.checked=false; toast("Set up your face first with the button below."); return; }
@@ -1865,6 +2108,7 @@ $("oDone").addEventListener("click", ()=>{
 $("exSelect").innerHTML = Object.keys(EX).sort((a,b)=>EX[a].name.localeCompare(EX[b].name)).map(k=>`<option value="${k}">${esc(EX[k].name)}</option>`).join("");
 const auth0=getAuth();
 if(auth0 && auth0.user){ state.user=auth0.user; loadMe(); }
+readLink();
 enterApp();
 </script>
 </body>
