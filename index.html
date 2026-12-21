@@ -93,6 +93,14 @@ th,td{text-align:left;padding:9px 6px;border-bottom:1px solid var(--line);font-s
 .events{display:flex;flex-direction:column;gap:8px;margin-top:12px}
 .events .btn{width:100%;text-align:left;font-weight:400}
 .muted{color:var(--muted)}
+.filters{display:grid;gap:10px;margin:0 0 12px}
+.filters input,.filters select{min-height:48px;width:100%;padding:6px 10px;border-radius:12px;border:2px solid var(--line);background:var(--surface);color:var(--text);font:inherit;font-size:17px}
+.filters .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cardtxt{display:flex;flex-direction:column;gap:2px;min-width:120px;flex:1}
+.meta{font-size:14px;color:var(--muted)}
+.tier{align-self:flex-start;font-size:13px;font-weight:700;padding:2px 8px;border-radius:999px;border:1px solid var(--line)}
+.tier.t1{color:var(--ok);border-color:var(--ok)}
+.tier.t3{color:var(--muted)}
 </style>
 </head>
 <body>
@@ -104,15 +112,25 @@ th,td{text-align:left;padding:9px 6px;border-bottom:1px solid var(--line);font-s
     <label class="field">Weight in kg (optional, saved with your history)
       <input id="weight" type="number" inputmode="decimal" min="0" step="0.5">
     </label>
-    <h2>Body</h2>
-    <div id="g-Body" class="cards"></div>
-    <h2>Dumbbells</h2>
-    <div id="g-Dumbbells" class="cards"></div>
-    <h2>Machines</h2>
-    <div id="g-Machines" class="cards"></div>
-    <h2>Bodyweight</h2>
-    <p class="lead" style="font-size:16px">Around 100 no-equipment moves. Form checks are approximate for the less common ones, and each check tells you what to watch for.</p>
-    <div id="g-Bodyweight" class="cards"></div>
+    <div class="filters">
+      <input id="search" type="search" placeholder="Search, e.g. squat, row, core, dumbbell" aria-label="Search exercises">
+      <div class="two">
+        <select id="fCat" aria-label="Category"><option value="">All categories</option></select>
+        <select id="fEq" aria-label="Equipment">
+          <option value="">All equipment</option>
+          <option>Bodyweight</option><option>Dumbbell</option><option>Machine</option>
+        </select>
+      </div>
+      <select id="fTier" aria-label="Tier">
+        <option value="">All tiers</option>
+        <option value="1">Tier 1 (most effective)</option>
+        <option value="2">Tier 2 (solid support)</option>
+        <option value="3">Tier 3 (lower value or hard to check)</option>
+      </select>
+    </div>
+    <p class="lead" style="font-size:15px">Tier 1 moves are the most effective for most goals: multi-joint moves you can progress. Tier 2 are useful supporting moves. Tier 3 are less effective for strength or muscle growth, or hard to check from video. This is a general ranking, not medical advice.</p>
+    <p id="count" class="muted" style="font-size:16px;margin:8px 0"></p>
+    <div id="exList" class="cards"></div>
     <h2>Before you start</h2>
     <ul class="checks">
       <li>Stand or sit sideways to the camera for most moves. Use the front view for lateral raises if the side view misses your arms.</li>
@@ -385,9 +403,11 @@ const BW = [
   ["bw_hangknee","Hanging knee raise","crunch"],["bw_mountain","Mountain climber","pushup"],["bw_jumpingjack","Jumping jack","raise"],
   ["bw_starjump","Star jump","raise"],["bw_squatpress","Squat to overhead press","squat"],["bw_thruster","Bodyweight thruster","squat"]
 ];
+const BWBASE={};
 for(const [k,name,base] of BW){
   EX[k]={...EX[base], name, group:"Bodyweight"};
   REF[k]=REF[base];
+  BWBASE[k]=base;
 }
 
 const state = {ex:"squat", phase:"rest", work:null, reps:0, setScores:[], setEvents:[], frames:[], frameN:0,
@@ -626,16 +646,47 @@ function releaseWake(){ try{ state.wake&&state.wake.release(); }catch(e){} state
 /* ---------- screens and flow ---------- */
 function showScreen(id){ document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("active", s.id===id)); }
 
+const EQUIP_LABEL={Body:"Bodyweight",Bodyweight:"Bodyweight",Dumbbells:"Dumbbell",Machines:"Machine"};
+const CAT_OF={squat:"Legs & glutes",lunge:"Legs & glutes",bridge:"Legs & glutes",hinge:"Legs & glutes",legpress:"Legs & glutes",legext:"Legs & glutes",legcurl:"Legs & glutes",
+  pushup:"Chest & triceps",chestpress:"Chest & triceps",diamond:"Chest & triceps",pushdown:"Arms",overhead:"Arms",curl:"Arms",hammer:"Arms",incline:"Arms",
+  pulldown:"Back",row:"Back",press:"Shoulders",raise:"Shoulders",facepull:"Shoulders",reverse:"Shoulders",crunch:"Core"};
+const CAT_FIX={bw_superman:"Back",bw_backext:"Back",bw_scappull:"Back",bw_pike:"Shoulders",bw_wallhspu:"Shoulders",bw_wallpress:"Shoulders",bw_wallslide:"Shoulders",
+  bw_bandpull:"Shoulders",bw_yraise:"Shoulders",bw_traise:"Shoulders",bw_benchdip:"Chest & triceps",bw_chairdip:"Chest & triceps",bw_scappu:"Chest & triceps",
+  bw_jumpingjack:"Full body & cardio",bw_starjump:"Full body & cardio",bw_burpee:"Full body & cardio",bw_tuckjump:"Full body & cardio",bw_boxjump:"Full body & cardio",
+  bw_broadjump:"Full body & cardio",bw_highknee:"Full body & cardio",bw_jumpsquat:"Full body & cardio",bw_skater:"Full body & cardio",bw_jumplunge:"Full body & cardio",
+  bw_thruster:"Full body & cardio",bw_squatpress:"Full body & cardio",bw_mountain:"Full body & cardio",bw_bear:"Full body & cardio",bw_sprawl:"Full body & cardio",bw_inchworm:"Full body & cardio"};
+const TIER1=new Set(["squat","hinge","lunge","pushup","pulldown","row","press","legpress","chestpress","bridge",
+  "bw_bodyweight","bw_sumo","bw_wide","bw_narrow","bw_tempo","bw_pause","bw_reverselunge","bw_walklunge","bw_splitsquat","bw_bulgarian","bw_stepup",
+  "bw_pushup","bw_widepu","bw_closepu","bw_decline","bw_incline","bw_pausepu","bw_eccentric","bw_pullup","bw_chinup","bw_widepullup","bw_neutralpullup",
+  "bw_negpullup","bw_invrow","bw_towelrow","bw_singlerow","bw_hipthrust","bw_singlebridge","bw_goodmorning","bw_srdl","bw_sumohinge","bw_backext","bw_pike"]);
+const TIER3=new Set(["crunch","bw_crunch","bw_bicycle","bw_russian","bw_toetouch","bw_heeltouch","bw_flutter","bw_crosscrunch","bw_sidebend","bw_sidecrunch",
+  "bw_situp","bw_vup","bw_reversecrunch","bw_legraise","bw_kneetuck","bw_hangknee","bw_burpee","bw_tuckjump","bw_boxjump","bw_broadjump","bw_highknee",
+  "bw_jumpingjack","bw_starjump","bw_mountain","bw_bear","bw_sprawl","bw_clap","bw_shouldertap","bw_jumpsquat","bw_jumplunge","bw_skater",
+  "bw_donkey","bw_fire","bw_kickback","bw_inchworm"]);
+const tierOf=k=>TIER1.has(k)?1:TIER3.has(k)?3:2;
+const catOf=k=>CAT_FIX[k]||CAT_OF[k]||CAT_OF[BWBASE[k]]||"Other";
+const eqOf=k=>EQUIP_LABEL[EX[k].group]||"Bodyweight";
+function filteredKeys(){
+  const q=$("search").value.trim().toLowerCase();
+  const cat=$("fCat").value, eq=$("fEq").value, tier=$("fTier").value;
+  return Object.keys(EX).filter(k=>{
+    if(cat && catOf(k)!==cat) return false;
+    if(eq && eqOf(k)!==eq) return false;
+    if(tier && String(tierOf(k))!==tier) return false;
+    if(q){
+      const hay=(EX[k].name+" "+catOf(k)+" "+eqOf(k)+" "+(EX[k].tip||"")).toLowerCase();
+      if(!q.split(/\s+/).every(w=>hay.includes(w))) return false;
+    }
+    return true;
+  }).sort((a,b)=>tierOf(a)-tierOf(b) || EX[a].name.localeCompare(EX[b].name));
+}
 function renderCards(){
-  for(const g of ["Body","Dumbbells","Machines","Bodyweight"]){
-    const keys=Object.keys(EX).filter(k=>EX[k].group===g);
-    $("g-"+g).innerHTML = keys.map(k=>
-      `<button class="card" data-ex="${k}" aria-pressed="${k===state.ex}"><span class="name">${EX[k].name}</span>${g==="Bodyweight"?"":thumbs(k)}</button>`
-    ).join("");
-  }
-  document.querySelectorAll("#setup .card").forEach(b=>b.addEventListener("click",()=>{
-    state.ex=b.dataset.ex; renderCards();
-  }));
+  const keys=filteredKeys();
+  $("count").textContent = keys.length ? keys.length+" exercises" : "No exercises match. Try fewer filters.";
+  $("exList").innerHTML = keys.map(k=>{
+    const t=tierOf(k), eq=eqOf(k);
+    return `<button class="card" data-ex="${k}" aria-pressed="${k===state.ex}"><span class="cardtxt"><span class="name">${EX[k].name}</span><span class="meta">${catOf(k)} | ${eq}</span><span class="tier t${t}">Tier ${t}</span></span>${EX[k].group==="Bodyweight"?"":thumbs(k)}</button>`;
+  }).join("");
 }
 function fillSelect(){
   $("exSelect").innerHTML = Object.keys(EX).map(k=>`<option value="${k}">${EX[k].name}</option>`).join("");
@@ -828,6 +879,14 @@ $("seek").addEventListener("input", e=>seekTo(Number(e.target.value)));
 $("speed").addEventListener("change", e=>{ rp.speed=Number(e.target.value); });
 $("closeReplay").addEventListener("click", ()=>{ stopPlay(); $("replay").hidden=true; });
 
+$("fCat").innerHTML = '<option value="">All categories</option>' +
+  [...new Set(Object.keys(EX).map(catOf))].sort().map(c=>`<option>${c}</option>`).join("");
+$("search").addEventListener("input", renderCards);
+["fCat","fEq","fTier"].forEach(id=>$(id).addEventListener("change", renderCards));
+$("exList").addEventListener("click", e=>{
+  const b=e.target.closest("[data-ex]"); if(!b) return;
+  state.ex=b.dataset.ex; renderCards();
+});
 renderCards();
 </script>
 </body>
