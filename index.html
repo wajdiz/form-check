@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Form check</title>
+<meta name="description" content="Mobile workout form checker with live camera tracking. Pick from about 20 exercises (body weight, dumbbell and machine moves), watch a live range-of-motion tracker, get spoken and on-screen form corrections, replay sets as a skeleton, and review past sessions.">
+<style>
+@import url("https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5/400.css");
+@import url("https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5/700.css");
+:root{--bg:#101312;--surface:#1B211E;--line:#2F3834;--text:#F3F0E6;--muted:#AEB8B1;--ok:#8FE3A0;--warn:#FFB547}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);font-family:"Atkinson Hyperlegible",system-ui,sans-serif;font-size:18px;line-height:1.5}
+h1{font-size:34px;line-height:1.15;margin:0 0 12px;font-weight:700}
+h2{font-size:22px;margin:26px 0 10px;font-weight:700}
+h3{font-size:20px;margin:22px 0 8px;font-weight:700}
+p{margin:0 0 12px}
+.lead{color:var(--muted)}
+.wrap{max-width:600px;margin:0 auto;padding:24px 18px 48px}
+.screen{display:none}
+.screen.active{display:block}
+#active.active{display:flex;flex-direction:column;height:100vh;height:100dvh}
+.btn{min-height:56px;padding:0 18px;border-radius:14px;border:2px solid var(--line);background:var(--surface);color:var(--text);font:inherit;font-weight:700;font-size:18px;cursor:pointer}
+.btn.small{min-height:44px;padding:0 12px;font-size:16px}
+.btn.primary{background:var(--ok);color:#0b1410;border-color:var(--ok)}
+.btn.big{width:100%;margin-top:18px}
+.btn:disabled{opacity:.5}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--warn);outline-offset:3px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.row .btn{width:100%}
+.cards{display:grid;gap:10px}
+.card{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;padding:10px 12px;border-radius:16px;border:2px solid var(--line);background:var(--surface);color:var(--text);font:inherit;cursor:pointer}
+.card[aria-pressed="true"]{border-color:var(--ok)}
+.card .name{font-size:19px;font-weight:700;min-width:96px}
+.pair{display:flex;gap:8px;flex:1;max-width:300px}
+figure{margin:0;flex:1;text-align:center}
+figure svg{width:100%;height:auto;background:var(--bg);border-radius:10px;display:block}
+figcaption{font-size:14px;color:var(--muted);margin-top:4px}
+svg line{stroke:var(--text);stroke-width:9;stroke-linecap:round}
+svg line.far{stroke:var(--muted);opacity:.6}
+ul.checks{padding-left:22px;margin:0 0 12px}
+.field{display:block;margin:0 0 16px}
+.field input{display:block;margin-top:6px;width:160px;min-height:48px;padding:6px 10px;border-radius:12px;border:2px solid var(--line);background:var(--surface);color:var(--text);font:inherit;font-size:18px}
+.msg{color:var(--warn);min-height:1.5em}
+.stage{position:relative;flex:1;min-height:0;background:#000;overflow:hidden}
+.stage video,.stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.stage canvas{pointer-events:none}
+.stage.mirror video,.stage.mirror canvas{transform:scaleX(-1)}
+.topbar{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:12px 14px;z-index:2}
+.topbar select{min-height:44px;max-width:62vw;padding:4px 8px;border-radius:12px;border:2px solid var(--line);background:rgba(27,33,30,.9);color:var(--text);font:inherit;font-size:17px}
+.setno{margin-top:6px;text-shadow:0 1px 4px #000}
+.count{position:absolute;left:16px;bottom:10px;z-index:2;font-size:90px;font-weight:700;line-height:1;text-shadow:0 2px 8px #000}
+.count small{font-size:20px;margin-left:8px;font-weight:400}
+.loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:3;background:rgba(0,0,0,.6);font-size:20px}
+.loading[hidden],[hidden]{display:none!important}
+.panel{padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:var(--surface);border-top:1px solid var(--line);max-height:46vh;overflow:auto}
+.cue{font-size:23px;font-weight:700;margin:0 0 2px;min-height:1.4em}
+.cue.warn{color:var(--warn)}
+.cue.good{color:var(--ok)}
+.feedback{margin:0 0 8px;min-height:1.5em}
+.feedback.warn{color:var(--warn)}
+.feedback.good{color:var(--ok)}
+.trackwrap{margin:6px 0 4px}
+#trace{width:100%;height:70px;display:block;background:var(--bg);border-radius:10px}
+.progtext{color:var(--muted);font-size:16px;margin:4px 0 10px}
+.tip{color:var(--muted);font-size:16px;margin:8px 0}
+.refbox{margin-top:10px}
+.refbox .pair{max-width:none}
+table{width:100%;border-collapse:collapse;margin-top:6px}
+th,td{text-align:left;padding:9px 6px;border-bottom:1px solid var(--line);font-size:17px}
+.bar{height:10px;background:var(--line);border-radius:6px;overflow:hidden;min-width:80px}
+.bar span{display:block;height:100%;background:var(--ok)}
+.replay{margin-top:24px;padding:14px;border:2px solid var(--line);border-radius:16px;background:var(--surface)}
+#replayCanvas{width:100%;max-width:360px;height:auto;display:block;margin:0 auto;background:var(--bg);border-radius:12px;aspect-ratio:360/420}
+.ctrl{display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.ctrl input[type=range]{flex:1;min-width:120px}
+.ctrl select{min-height:44px;border-radius:12px;background:var(--bg);color:var(--text);border:2px solid var(--line);font:inherit;padding:4px 8px}
+.events{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.events .btn{width:100%;text-align:left;font-weight:400}
+.muted{color:var(--muted)}
+</style>
+</head>
+<body>
+
+<section id="setup" class="screen active">
+  <div class="wrap">
+    <h1>Form check</h1>
+    <p class="lead">Prop your phone on its side, about 2 metres away, with your whole body in view. The page tracks your body, counts reps and calls out form problems. It watches your body position, not the weight on the machine or dumbbell. Video is processed on this phone and is not uploaded.</p>
+    <label class="field">Weight in kg (optional, saved with your history)
+      <input id="weight" type="number" inputmode="decimal" min="0" step="0.5">
+    </label>
+    <h2>Body</h2>
+    <div id="g-Body" class="cards"></div>
+    <h2>Dumbbells</h2>
+    <div id="g-Dumbbells" class="cards"></div>
+    <h2>Machines</h2>
+    <div id="g-Machines" class="cards"></div>
+    <h2>Before you start</h2>
+    <ul class="checks">
+      <li>Stand or sit sideways to the camera for most moves. Use the front view for lateral raises if the side view misses your arms.</li>
+      <li>Keep your full working body in the frame.</li>
+      <li>Use good light and a clear space.</li>
+    </ul>
+    <div class="row">
+      <button class="btn primary" id="startBtn">Start</button>
+      <button class="btn" id="historyBtn">History</button>
+    </div>
+    <p id="setupMsg" class="msg" role="status"></p>
+  </div>
+</section>
+
+<section id="active" class="screen">
+  <div class="stage" id="stage">
+    <video id="video" playsinline muted></video>
+    <canvas id="overlay"></canvas>
+    <div class="topbar">
+      <div>
+        <select id="exSelect" aria-label="Exercise"></select>
+        <div class="setno" id="setNo"></div>
+      </div>
+      <button class="btn small" id="stopBtn">Stop</button>
+    </div>
+    <div class="count"><span id="reps">0</span><small>reps</small></div>
+    <div class="loading" id="loading">Loading pose model</div>
+  </div>
+  <div class="panel">
+    <p class="cue" id="cue" aria-live="polite"></p>
+    <p class="feedback" id="feedback" aria-live="polite"></p>
+    <div class="trackwrap"><canvas id="trace" width="600" height="140"></canvas></div>
+    <p class="progtext" id="progText"></p>
+    <div class="row">
+      <button class="btn primary" id="finishSet">Finish set</button>
+      <button class="btn" id="switchCam">Switch camera</button>
+      <button class="btn" id="voiceBtn">Voice on</button>
+      <button class="btn" id="refBtn">Show position</button>
+    </div>
+    <p class="tip" id="tip"></p>
+    <div class="refbox" id="refBox" hidden></div>
+  </div>
+</section>
+
+<section id="summary" class="screen">
+  <div class="wrap">
+    <h1>Workout done</h1>
+    <div id="sumBody"></div>
+    <div class="replay" id="replay" hidden>
+      <h2 id="replayTitle" style="margin-top:0"></h2>
+      <canvas id="replayCanvas" width="360" height="420"></canvas>
+      <p class="muted" id="replayInfo" style="margin:8px 0 0;min-height:1.4em"></p>
+      <div class="ctrl">
+        <button class="btn small" id="playBtn">Play</button>
+        <input type="range" id="seek" min="0" max="0" value="0" aria-label="Replay position">
+        <select id="speed" aria-label="Speed">
+          <option value="0.5">0.5x</option>
+          <option value="1" selected>1x</option>
+          <option value="2">2x</option>
+        </select>
+      </div>
+      <div class="events" id="events"></div>
+      <div class="ctrl"><button class="btn small" id="closeReplay">Close replay</button></div>
+      <p class="muted" style="font-size:15px;margin-top:10px">The replay shows the skeleton only. No video is kept.</p>
+    </div>
+    <button class="btn primary big" id="againBtn">Back to exercises</button>
+  </div>
+</section>
+
+<section id="history" class="screen">
+  <div class="wrap">
+    <h1>History</h1>
+    <p class="lead">Your last sessions, grouped by exercise. Saved in this browser only.</p>
+    <div id="histBody"></div>
+    <button class="btn big" id="histBack">Back</button>
+  </div>
+</section>
+
+<script type="module">
+const $ = id => document.getElementById(id);
+const MODEL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
+const VISION = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+const IDX = {L:{s:11,e:13,w:15,h:23,k:25,a:27}, R:{s:12,e:14,w:16,h:24,k:26,a:28}};
+const TRACK = ['knee','elbow','hip','body','lean','lift','drift','raise'];
+const HKEY = "formcheck-history-v2";
+
+const REF = {
+  squat:{ground:null, startLabel:"Standing", workLabel:"Bottom",
+    start:{H:[100,36],S:[100,62],P:[100,112],K:[126,150],A:[112,186]},
+    work:{H:[124,70],S:[128,94],P:[88,126],K:[126,150],A:[112,186]}},
+  pushup:{ground:142, startLabel:"Arms straight", workLabel:"Chest low",
+    start:{H:[62,56],S:[80,70],E:[72,105],W:[66,140],P:[130,96],K:[170,118],A:[196,140]},
+    work:{H:[64,92],S:[84,104],E:[108,126],W:[66,140],P:[130,110],K:[170,122],A:[196,140]}},
+  lunge:{ground:188, startLabel:"Standing", workLabel:"Bottom",
+    start:{H:[100,34],S:[100,58],P:[100,104],K:[104,146],A:[106,186],K2:[96,146],A2:[94,186]},
+    work:{H:[100,52],S:[104,76],P:[100,108],K:[130,142],A:[128,186],K2:[78,178],A2:[52,186]}},
+  bridge:{ground:162, startLabel:"Lying", workLabel:"Top",
+    start:{H:[38,150],S:[56,152],P:[120,158],K:[160,116],A:[178,160]},
+    work:{H:[38,150],S:[56,152],P:[120,92],K:[160,118],A:[178,160]}},
+  hinge:{ground:188, startLabel:"Standing", workLabel:"Hips back",
+    start:{H:[100,30],S:[100,54],P:[100,104],K:[104,146],A:[104,186]},
+    work:{H:[160,66],S:[140,80],P:[72,112],K:[104,146],A:[104,186]}},
+  curl:{ground:188, startLabel:"Arms down", workLabel:"Curled up",
+    start:{H:[100,30],S:[100,56],E:[102,98],W:[104,142],P:[100,108],K:[104,146],A:[104,186]},
+    work:{H:[100,30],S:[100,56],E:[102,98],W:[134,84],P:[100,108],K:[104,146],A:[104,186]}},
+  press:{ground:188, startLabel:"Shoulder height", workLabel:"Overhead",
+    start:{H:[100,30],S:[100,58],E:[118,78],W:[118,40],P:[100,108],K:[104,146],A:[104,186]},
+    work:{H:[100,30],S:[100,58],E:[112,40],W:[118,10],P:[100,108],K:[104,146],A:[104,186]}},
+  raise:{ground:188, startLabel:"Arms down", workLabel:"Shoulder height",
+    start:{H:[100,30],S:[100,58],E:[98,100],W:[98,140],P:[100,108],K:[104,146],A:[104,186]},
+    work:{H:[100,30],S:[100,58],E:[56,60],W:[14,60],P:[100,108],K:[104,146],A:[104,186]}},
+  row:{ground:178, startLabel:"Arms out", workLabel:"Pulled in",
+    start:{H:[60,50],S:[80,70],E:[132,74],W:[168,82],P:[90,126],K:[150,120],A:[160,176]},
+    work:{H:[52,54],S:[70,72],E:[60,96],W:[92,94],P:[90,126],K:[150,120],A:[160,176]}},
+  pulldown:{ground:182, startLabel:"Arms up", workLabel:"Bar to chest",
+    start:{H:[100,40],S:[100,70],E:[120,36],W:[140,14],P:[100,120],K:[150,120],A:[152,180]},
+    work:{H:[100,40],S:[100,70],E:[84,88],W:[92,60],P:[100,120],K:[150,120],A:[152,180]}},
+  legpress:{ground:165, startLabel:"Knees bent", workLabel:"Pressed out",
+    start:{H:[52,70],S:[64,96],P:[104,120],K:[150,90],A:[196,130]},
+    work:{H:[52,70],S:[64,96],P:[104,120],K:[196,116],A:[200,160]}},
+  chestpress:{ground:182, startLabel:"Hands at chest", workLabel:"Arms forward",
+    start:{H:[88,44],S:[90,72],E:[110,96],W:[124,82],P:[100,124],K:[150,124],A:[150,180]},
+    work:{H:[88,44],S:[90,72],E:[150,82],W:[196,82],P:[100,124],K:[150,124],A:[150,180]}}
+};
+
+Object.assign(REF, {
+  pushdown:{ground:188, startLabel:"Elbows bent", workLabel:"Arms straight",
+    start:{H:[100,30],S:[100,58],E:[104,98],W:[122,122],P:[100,108],K:[104,146],A:[104,186]},
+    work:{H:[100,30],S:[100,58],E:[100,104],W:[100,150],P:[100,108],K:[104,146],A:[104,186]}},
+  overhead:{ground:188, startLabel:"Hands behind head", workLabel:"Arms overhead",
+    start:{H:[100,40],S:[100,64],E:[120,40],W:[106,14],P:[100,108],K:[104,146],A:[104,186]},
+    work:{H:[100,40],S:[100,64],E:[112,24],W:[120,4],P:[100,108],K:[104,146],A:[104,186]}},
+  facepull:{ground:null, startLabel:"Arms forward", workLabel:"Rope to face",
+    start:{H:[80,40],S:[80,70],E:[130,74],W:[168,78],P:[80,120],K:[120,150],A:[130,186]},
+    work:{H:[80,40],S:[80,70],E:[64,58],W:[96,50],P:[80,120],K:[120,150],A:[130,186]}},
+  reverse:{ground:null, startLabel:"Arms forward", workLabel:"Arms wide",
+    start:{H:[100,36],S:[100,62],E:[104,96],W:[120,100],P:[100,112],K:[104,150],A:[104,186]},
+    work:{H:[100,36],S:[100,62],E:[60,84],W:[30,84],P:[100,112],K:[104,150],A:[104,186]}},
+  legext:{ground:null, startLabel:"Knees bent", workLabel:"Legs straight",
+    start:{H:[70,40],S:[80,70],P:[100,120],K:[170,120],A:[160,176]},
+    work:{H:[70,40],S:[80,70],P:[100,120],K:[170,120],A:[212,120]}},
+  legcurl:{ground:null, startLabel:"Legs straight", workLabel:"Heels to hips",
+    start:{H:[70,40],S:[80,70],P:[100,120],K:[160,120],A:[210,130]},
+    work:{H:[70,40],S:[80,70],P:[100,120],K:[160,120],A:[136,140]}},
+  crunch:{ground:null, startLabel:"Sitting tall", workLabel:"Crunched",
+    start:{H:[100,30],S:[100,60],P:[100,130],K:[150,120],A:[160,180]},
+    work:{H:[120,50],S:[124,80],P:[100,130],K:[150,120],A:[160,180]}}
+});
+REF.hammer = REF.curl;
+REF.incline = REF.curl;
+REF.diamond = REF.pushup;
+
+const EX = {
+  squat:{name:"Squat", group:"Body", range:[170,90], engage:v=>v<110, release:v=>v>160, primary:m=>m.knee,
+    tip:"Stand sideways. Sit back and down, keep your chest up.",
+    live:m=> m.lean>50 ? {text:"Keep your chest up", joints:["S","P"]} : null,
+    checks:w=>[{ok:w.min.knee<=100, text:"Go a little lower"},{ok:w.max.lean<=45, text:"Keep your chest up"}]},
+  pushup:{name:"Push-up", group:"Body", range:[165,85], engage:v=>v<100, release:v=>v>155, primary:m=>m.elbow,
+    tip:"Stand sideways to the camera. Keep your body in one straight line.",
+    live:m=> m.body<150 ? {text:"Keep your hips in line with your body", joints:["P"]} : null,
+    checks:w=>[{ok:w.min.elbow<=100, text:"Lower your chest a little more"},{ok:w.min.body>=155, text:"Keep your hips in line with your body"}]},
+  lunge:{name:"Lunge", group:"Body", range:[170,90], engage:v=>v<110, release:v=>v>160, primary:m=>m.knee,
+    tip:"Step forward and lower until your back knee nearly touches the floor.",
+    live:m=> m.lean>35 ? {text:"Keep your torso upright", joints:["S","P"]} : null,
+    checks:w=>[{ok:w.min.knee<=100, text:"Go a little lower"},{ok:w.max.lean<=35, text:"Keep your torso upright"}]},
+  bridge:{name:"Glute bridge", group:"Body", range:[0,0.6], engage:v=>v>0.35, release:v=>v<0.2, primary:m=>m.lift,
+    tip:"Lie on your back with your feet flat. Lift your hips and squeeze at the top.",
+    live:()=>null,
+    checks:w=>[{ok:w.max.lift>=0.5, text:"Lift your hips higher"},{ok:w.min.knee<=120, text:"Bring your feet closer to you"}]},
+  hinge:{name:"Hip hinge (deadlift or RDL)", group:"Body", range:[170,95], engage:v=>v<120, release:v=>v>160, primary:m=>m.hip,
+    tip:"Push your hips back and keep your back flat. Keep the weight close to your legs.",
+    live:m=> m.knee<120 ? {text:"Bend your knees less and hinge at the hips", joints:["K"]} : null,
+    checks:w=>[{ok:w.min.hip<=110, text:"Hinge lower at the hips"},{ok:w.min.knee>=120, text:"Bend your knees less"}]},
+  curl:{name:"Dumbbell curl", group:"Dumbbells", range:[160,40], engage:v=>v<60, release:v=>v>140, primary:m=>m.elbow,
+    tip:"Keep your elbows at your sides. Curl up, then lower slowly.",
+    live:m=> m.drift>0.35 ? {text:"Keep your elbows at your sides", joints:["E"]} : null,
+    checks:w=>[{ok:w.min.elbow<=60, text:"Curl all the way up"},{ok:w.max.drift<=0.3, text:"Keep your elbows still at your sides"}]},
+  press:{name:"Shoulder press", group:"Dumbbells", range:[90,170], engage:v=>v>160, release:v=>v<120, primary:m=>m.elbow,
+    tip:"Press up until your arms are straight overhead, then lower to shoulder height.",
+    live:m=> m.lean>20 ? {text:"Sit tall and keep your back upright", joints:["S","P"]} : null,
+    checks:w=>[{ok:w.max.elbow>=160, text:"Press all the way up"},{ok:w.max.lean<=15, text:"Keep your back upright"}]},
+  raise:{name:"Lateral raise", group:"Dumbbells", range:[15,90], engage:v=>v>70, release:v=>v<30, primary:m=>m.raise,
+    tip:"Raise your arms out to the sides to shoulder height. Keep a slight bend in your elbows.",
+    live:m=> m.raise>100 ? {text:"Stop at shoulder height", joints:["S"]} : null,
+    checks:w=>[{ok:w.max.raise>=75, text:"Raise your arms to shoulder height"},{ok:w.min.elbow>=150, text:"Keep a slight bend in your elbows"}]},
+  row:{name:"Seated row", group:"Machines", range:[160,70], engage:v=>v<95, release:v=>v>150, primary:m=>m.elbow,
+    tip:"Sit tall. Pull the handle to your waist and squeeze your shoulder blades.",
+    live:()=>null,
+    checks:w=>[{ok:w.min.elbow<=95, text:"Pull the handle further back"},{ok:(w.max.lean-w.min.lean)<=15, text:"Keep your torso still, don't rock"}]},
+  pulldown:{name:"Lat pulldown", group:"Machines", range:[160,70], engage:v=>v<95, release:v=>v>150, primary:m=>m.elbow,
+    tip:"Pull the bar down to your upper chest. Keep your torso upright.",
+    live:m=> m.lean>25 ? {text:"Keep your torso upright", joints:["S","P"]} : null,
+    checks:w=>[{ok:w.min.elbow<=95, text:"Pull the bar down further"},{ok:w.max.lean<=20, text:"Don't lean back so far"}]},
+  legpress:{name:"Leg press", group:"Machines", range:[85,165], engage:v=>v>150, release:v=>v<110, primary:m=>m.knee,
+    tip:"Keep your back on the pad. Press out until your legs are nearly straight, without locking your knees.",
+    live:()=>null,
+    checks:w=>[{ok:w.max.knee>=155, text:"Press all the way out"},{ok:(w.max.lean-w.min.lean)<=10, text:"Keep your back on the pad"}]},
+  chestpress:{name:"Chest press", group:"Machines", range:[90,170], engage:v=>v>160, release:v=>v<110, primary:m=>m.elbow,
+    tip:"Keep your back on the pad. Press forward until your arms are almost straight.",
+    live:()=>null,
+    checks:w=>[{ok:w.max.elbow>=160, text:"Press all the way forward"},{ok:(w.max.lean-w.min.lean)<=10, text:"Keep your back on the pad"}]}
+};
+
+Object.assign(EX, {
+  pushdown:{name:"Triceps rope pushdown", group:"Machines", range:[70,170], engage:v=>v>160, release:v=>v<100, primary:m=>m.elbow,
+    tip:"Keep your elbows pinned at your sides. Push the rope down until your arms are straight, then return slowly.",
+    live:m=> m.drift>0.35 ? {text:"Keep your elbows at your sides", joints:["E"]} : null,
+    checks:w=>[{ok:w.max.elbow>=160, text:"Push all the way down until your arms are straight"},{ok:w.max.drift<=0.3, text:"Keep your elbows still at your sides"}]},
+  overhead:{name:"Overhead rope triceps extension", group:"Machines", range:[60,170], engage:v=>v>160, release:v=>v<100, primary:m=>m.elbow,
+    tip:"Keep your elbows close to your head. Straighten your arms overhead, then lower slowly behind your head.",
+    live:m=> m.drift>0.4 ? {text:"Keep your elbows close to your head", joints:["E"]} : null,
+    checks:w=>[{ok:w.max.elbow>=160, text:"Straighten your arms fully overhead"},{ok:w.max.drift<=0.35, text:"Keep your elbows close to your head"}]},
+  facepull:{name:"Rope face pull", group:"Machines", range:[160,80], engage:v=>v<100, release:v=>v>150, primary:m=>m.elbow,
+    tip:"Pull the rope to eye level. Keep your elbows high and wide.",
+    live:()=>null,
+    checks:w=>[{ok:w.min.elbow<=100, text:"Pull the rope in to your face"},{ok:w.max.drift>=0.3, text:"Keep your elbows high and wide"}]},
+  reverse:{name:"Reverse cable fly", group:"Machines", range:[20,90], engage:v=>v>70, release:v=>v<35, primary:m=>m.raise,
+    tip:"Keep your arms nearly straight. Sweep out to shoulder height, then return slowly.",
+    live:m=> m.raise>100 ? {text:"Stop at shoulder height", joints:["S"]} : null,
+    checks:w=>[{ok:w.max.raise>=75, text:"Sweep your arms out to shoulder height"},{ok:w.min.elbow>=150, text:"Keep your arms nearly straight"}]},
+  legext:{name:"Leg extension", group:"Machines", range:[90,170], engage:v=>v>155, release:v=>v<120, primary:m=>m.knee,
+    tip:"Sit with your back on the pad. Straighten your legs fully, pause, then lower slowly.",
+    live:()=>null,
+    checks:w=>[{ok:w.max.knee>=160, text:"Straighten your legs fully"},{ok:(w.max.lean-w.min.lean)<=10, text:"Keep your back on the pad"}]},
+  legcurl:{name:"Seated leg curl", group:"Machines", range:[170,60], engage:v=>v<100, release:v=>v>160, primary:m=>m.knee,
+    tip:"Lean forward slightly. Curl your heels back toward your seat, then return slowly.",
+    live:()=>null,
+    checks:w=>[{ok:w.min.knee<=70, text:"Curl your heels further back"},{ok:(w.max.lean-w.min.lean)<=12, text:"Keep your hips still on the pad"}]},
+  crunch:{name:"Ab crunch machine", group:"Machines", range:[0,35], engage:v=>v>20, release:v=>v<8, primary:m=>m.lean,
+    tip:"Round your spine and crunch forward. Return slowly without letting the weight drop.",
+    live:()=>null,
+    checks:w=>[{ok:w.max.lean>=25, text:"Crunch further forward"}]}
+});
+EX.hammer = {...EX.curl, name:"Hammer curl (rope or dumbbell)", tip:"Palms face each other. Keep your elbows still at your sides and curl up slowly."};
+EX.incline = {...EX.curl, name:"Incline dumbbell curl", tip:"Lie back on an incline bench with arms hanging. Curl up without moving your elbows forward."};
+EX.diamond = {...EX.pushup, name:"Diamond push-up", tip:"Hands close under your chest. Lower until your chest nearly touches the floor."};
+
+const state = {ex:"squat", phase:"rest", work:null, reps:0, setScores:[], setEvents:[], frames:[], frameN:0,
+  blocks:{}, running:false, facing:"user", stream:null, wake:null, voice:true, raf:0, sm:null,
+  landmarker:null, trace:[], weight:null};
+
+/* ---------- drawing helpers ---------- */
+function figureSVG(p, ground, label){
+  const seg=(a,b,cls="")=>a&&b?`<line class="${cls}" x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}"/>`:"";
+  let s="";
+  if(ground) s+=`<line x1="10" y1="${ground}" x2="210" y2="${ground}" style="stroke:#2F3834;stroke-width:3"/>`;
+  if(p.K2) s+=seg(p.P,p.K2,"far")+seg(p.K2,p.A2,"far");
+  s+=seg(p.S,p.P)+seg(p.P,p.K)+seg(p.K,p.A)+seg(p.S,p.E)+seg(p.E,p.W);
+  s+=`<circle cx="${p.H[0]}" cy="${p.H[1]}" r="11" fill="#F3F0E6"/>`;
+  return `<svg viewBox="0 0 220 200" role="img" aria-label="${label}">${s}</svg>`;
+}
+function thumbs(key){
+  const r=REF[key], n=EX[key].name;
+  return `<div class="pair">
+    <figure>${figureSVG(r.start,r.ground,n+": "+r.startLabel)}<figcaption>${r.startLabel}</figcaption></figure>
+    <figure>${figureSVG(r.work,r.ground,n+": "+r.workLabel)}<figcaption>${r.workLabel}</figcaption></figure>
+  </div>`;
+}
+function drawPose(ctx,W,H,p,bad){
+  const px=q=>[q[0]*W,q[1]*H];
+  const segs=[["S","E"],["E","W"],["S","P"],["P","K"],["K","A"]];
+  ctx.lineCap="round"; ctx.lineWidth=W*0.012;
+  for(const [a,b] of segs){
+    if(!p[a]||!p[b]) continue;
+    const [x1,y1]=px(p[a]), [x2,y2]=px(p[b]);
+    ctx.strokeStyle=(bad.has(a)||bad.has(b))?"#FFB547":"#8FE3A0";
+    ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+  }
+  for(const k of Object.keys(p)){
+    const [x,y]=px(p[k]);
+    ctx.fillStyle=bad.has(k)?"#FFB547":"#F3F0E6";
+    ctx.beginPath(); ctx.arc(x,y,W*(bad.has(k)?0.02:0.012),0,Math.PI*2); ctx.fill();
+  }
+}
+function draw(pn,bad){
+  const cv=$("overlay"), ctx=cv.getContext("2d");
+  ctx.clearRect(0,0,cv.width,cv.height);
+  if(pn) drawPose(ctx,cv.width,cv.height,pn,bad);
+}
+function drawTrace(){
+  const cv=$("trace"), ctx=cv.getContext("2d"), W=cv.width, H=cv.height;
+  ctx.clearRect(0,0,W,H);
+  ctx.strokeStyle="#2F3834"; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.moveTo(0,H*0.12); ctx.lineTo(W,H*0.12); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0,H*0.9); ctx.lineTo(W,H*0.9); ctx.stroke();
+  const t=state.trace; if(t.length<2) return;
+  ctx.strokeStyle="#8FE3A0"; ctx.lineWidth=4; ctx.lineJoin="round";
+  ctx.beginPath();
+  t.forEach((p,i)=>{
+    const x=i/(150-1)*W, y=H*0.9-(H*0.78)*p;
+    i?ctx.lineTo(x,y):ctx.moveTo(x,y);
+  });
+  ctx.stroke();
+}
+
+/* ---------- pose maths ---------- */
+function angle(a,b,c){
+  const v1={x:a.x-b.x,y:a.y-b.y}, v2={x:c.x-b.x,y:c.y-b.y};
+  const d=v1.x*v2.x+v1.y*v2.y, m=Math.hypot(v1.x,v1.y)*Math.hypot(v2.x,v2.y)+1e-9;
+  return Math.acos(Math.max(-1,Math.min(1,d/m)))*180/Math.PI;
+}
+function smooth(lm){
+  if(!state.sm){ state.sm=lm.map(p=>({x:p.x,y:p.y,v:p.visibility??0})); return; }
+  for(let i=0;i<lm.length;i++){
+    const p=lm[i], q=state.sm[i];
+    state.sm[i]={x:q.x+(p.x-q.x)*0.6, y:q.y+(p.y-q.y)*0.6, v:p.visibility??0};
+  }
+}
+function metrics(asp){
+  const sm=state.sm;
+  const avg=I=>I.reduce((a,i)=>a+sm[i].v,0)/I.length;
+  const L=[11,13,15,23,25,27], R=[12,14,16,24,26,28];
+  const side = avg(L)>=avg(R) ? IDX.L : IDX.R;
+  const need=[side.s,side.e,side.w,side.h,side.k,side.a];
+  if(Math.min(...need.map(i=>sm[i].v))<0.4) return null;
+  const pt=i=>({x:sm[i].x*asp, y:sm[i].y});
+  const S=pt(side.s), E=pt(side.e), W=pt(side.w), P=pt(side.h), K=pt(side.k), A=pt(side.a);
+  const torso=Math.hypot(S.x-P.x,S.y-P.y);
+  if(torso<1e-6) return null;
+  return {
+    pts:{S,E,W,P,K,A,N:pt(0)},
+    knee:angle(P,K,A), elbow:angle(S,E,W), hip:angle(S,P,K), body:angle(S,P,A),
+    lean:Math.atan2(Math.abs(S.x-P.x),Math.abs(S.y-P.y))*180/Math.PI,
+    lift:(A.y-P.y)/torso,
+    drift:Math.abs(E.x-S.x)/torso,
+    raise:angle(P,S,E)
+  };
+}
+function normalize(pts,asp){
+  const o={};
+  for(const k of Object.keys(pts)) o[k]=[pts[k].x/asp, pts[k].y];
+  return o;
+}
+function track(w,m){
+  for(const k of TRACK){
+    w.min[k]=Math.min(w.min[k]??Infinity, m[k]);
+    w.max[k]=Math.max(w.max[k]??-Infinity, m[k]);
+  }
+}
+function progressOf(ex,v){
+  const [a,b]=ex.range;
+  return Math.max(0,Math.min(1,(v-a)/(b-a)));
+}
+
+/* ---------- live feedback ---------- */
+function setCue(text,kind){ const el=$("cue"); el.textContent=text; el.className="cue "+(kind||""); }
+function say(t){
+  if(!state.voice || !("speechSynthesis" in window)) return;
+  speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(t));
+}
+function showFeedback(text,good){
+  const el=$("feedback"); el.textContent=text; el.className="feedback "+(good?"good":"warn"); say(text);
+}
+function pushTrace(p){
+  state.trace.push(p); if(state.trace.length>150) state.trace.shift();
+  drawTrace();
+  $("progText").textContent="Range of motion "+Math.round(p*100)+"%";
+}
+function recordFrame(pn,bad,prog){
+  if(!state.running) return;
+  state.frameN++;
+  if(state.frameN%3!==0 || state.frames.length>=3000) return;
+  state.frames.push({t:performance.now(), p:pn, bad:[...bad], v:prog});
+}
+function setReps(){ $("reps").textContent=state.reps; }
+function setNo(){ const n=(state.blocks[state.ex]?.sets.length||0)+1; $("setNo").textContent="Set "+n; }
+function resetSet(){
+  state.reps=0; state.setScores=[]; state.phase="rest"; state.work=null; state.setEvents=[];
+  setReps(); setNo(); $("feedback").textContent=""; $("feedback").className="feedback";
+}
+function ensureBlock(k){ if(!state.blocks[k]) state.blocks[k]={sets:[]}; return state.blocks[k]; }
+function logSet(){
+  if(state.reps===0) return;
+  const f=state.setScores.length ? state.setScores.reduce((a,b)=>a+b,0)/state.setScores.length : null;
+  ensureBlock(state.ex).sets.push({reps:state.reps, form:f, frames:state.frames, events:state.setEvents});
+  state.frames=[]; state.setEvents=[];
+}
+function finishRep(){
+  const ex=EX[state.ex];
+  const checks=ex.checks(state.work);
+  const bad=checks.filter(c=>!c.ok);
+  state.reps++;
+  state.setScores.push((checks.length-bad.length)/checks.length);
+  setReps();
+  const text = bad.length ? `Rep ${state.reps}: ${bad.map(c=>c.text).join(". ")}.` : `Rep ${state.reps}: good form.`;
+  if(bad.length) state.setEvents.push({idx:Math.max(0,state.frames.length-1), text});
+  showFeedback(text, bad.length===0);
+  state.phase="rest"; state.work=null;
+}
+
+function onResults(res){
+  const lm=res.landmarks&&res.landmarks[0];
+  if(!lm){ state.sm=null; draw(null,new Set()); setCue("Step into view. Your whole body should show.","warn"); return; }
+  smooth(lm);
+  const cv=$("overlay"); const asp=cv.width/cv.height;
+  const m=metrics(asp);
+  if(!m){ draw(null,new Set()); setCue("Move back so your whole body shows.","warn"); return; }
+  const ex=EX[state.ex];
+  const v=ex.primary(m);
+  const prog=progressOf(ex,v);
+  pushTrace(prog);
+  if(state.phase==="rest" && ex.engage(v)){ state.phase="work"; state.work={min:{},max:{}}; }
+  if(state.phase==="work") track(state.work,m);
+  const live=ex.live(m);
+  const bad=new Set(live?live.joints:[]);
+  const pn=normalize(m.pts,asp);
+  draw(pn,bad);
+  recordFrame(pn,bad,prog);
+  if(state.phase==="work" && ex.release(v)) finishRep();
+  if(live) setCue(live.text,"warn");
+  else if(state.phase==="work") setCue("Good so far. Come back to the start.","good");
+  else setCue("Start the movement when you are ready.","");
+}
+
+/* ---------- model and camera ---------- */
+async function loadModel(){
+  if(state.landmarker) return;
+  const {PoseLandmarker, FilesetResolver} = await import(VISION+"/+esm");
+  const fileset = await FilesetResolver.forVisionTasks(VISION+"/wasm");
+  const opts = delegate => ({
+    baseOptions:{modelAssetPath:MODEL, delegate},
+    runningMode:"VIDEO", numPoses:1,
+    minPoseDetectionConfidence:0.5, minPosePresenceConfidence:0.5, minTrackingConfidence:0.5
+  });
+  try{ state.landmarker = await PoseLandmarker.createFromOptions(fileset, opts("GPU")); }
+  catch(e){ state.landmarker = await PoseLandmarker.createFromOptions(fileset, opts("CPU")); }
+}
+function stopStream(){
+  if(state.stream){ state.stream.getTracks().forEach(t=>t.stop()); state.stream=null; }
+}
+async function openCamera(){
+  stopStream();
+  state.stream = await navigator.mediaDevices.getUserMedia({
+    video:{facingMode:state.facing, width:{ideal:1280}, height:{ideal:720}}, audio:false
+  });
+  const video=$("video");
+  video.srcObject=state.stream;
+  await video.play();
+  const cv=$("overlay");
+  cv.width=video.videoWidth; cv.height=video.videoHeight;
+  $("stage").classList.toggle("mirror", state.facing==="user");
+}
+function loop(){
+  if(!state.running) return;
+  const video=$("video");
+  if(video.readyState>=2){
+    try{ onResults(state.landmarker.detectForVideo(video, performance.now())); }
+    catch(e){ /* skip this frame */ }
+  }
+  state.raf=requestAnimationFrame(loop);
+}
+async function requestWake(){ try{ state.wake=await navigator.wakeLock.request("screen"); }catch(e){} }
+function releaseWake(){ try{ state.wake&&state.wake.release(); }catch(e){} state.wake=null; }
+
+/* ---------- screens and flow ---------- */
+function showScreen(id){ document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("active", s.id===id)); }
+
+function renderCards(){
+  for(const g of ["Body","Dumbbells","Machines"]){
+    const keys=Object.keys(EX).filter(k=>EX[k].group===g);
+    $("g-"+g).innerHTML = keys.map(k=>
+      `<button class="card" data-ex="${k}" aria-pressed="${k===state.ex}"><span class="name">${EX[k].name}</span>${thumbs(k)}</button>`
+    ).join("");
+  }
+  document.querySelectorAll("#setup .card").forEach(b=>b.addEventListener("click",()=>{
+    state.ex=b.dataset.ex; renderCards();
+  }));
+}
+function fillSelect(){
+  $("exSelect").innerHTML = Object.keys(EX).map(k=>`<option value="${k}">${EX[k].name}</option>`).join("");
+  $("exSelect").value=state.ex;
+}
+function updateRef(){
+  $("tip").textContent=EX[state.ex].tip;
+  if(!$("refBox").hidden) $("refBox").innerHTML=thumbs(state.ex);
+}
+
+async function startWorkout(){
+  const btn=$("startBtn"); btn.disabled=true; $("setupMsg").textContent="";
+  const w=parseFloat($("weight").value); state.weight = isNaN(w)?null:w;
+  state.blocks={}; state.frames=[]; state.trace=[]; state.sm=null; state.frameN=0;
+  showScreen("active"); $("loading").hidden=false;
+  fillSelect(); resetSet(); updateRef(); $("refBox").hidden=true;
+  try{ await loadModel(); }
+  catch(e){ showScreen("setup"); btn.disabled=false; $("setupMsg").textContent="The pose model could not load. Check your internet connection and try again. Detail: "+((e&&e.message)||String(e)); return; }
+  try{ await openCamera(); }
+  catch(e){ stopStream(); showScreen("setup"); btn.disabled=false; $("setupMsg").textContent="Camera access was blocked. Allow the camera in your browser settings, then try again."; return; }
+  $("loading").hidden=true;
+  state.running=true;
+  setCue("Get ready.","");
+  loop(); requestWake();
+  btn.disabled=false;
+}
+
+function changeExercise(next){
+  if(state.reps>0) logSet();
+  state.ex=next;
+  state.trace=[]; drawTrace();
+  resetSet(); updateRef();
+  setCue("Ready. Start the movement when you are ready.","");
+}
+
+function stopWorkout(){
+  state.running=false;
+  cancelAnimationFrame(state.raf);
+  stopStream(); releaseWake();
+  logSet();
+  showSummary();
+}
+
+/* ---------- summary, replay, history ---------- */
+const rp={frames:[],events:[],idx:0,pos:0,last:0,playing:false,speed:1,raf:0};
+function openReplay(frames,events,title){
+  stopPlay();
+  rp.frames=frames; rp.events=events; rp.idx=0;
+  $("replayTitle").textContent=title;
+  $("seek").max=Math.max(0,frames.length-1); $("seek").value=0;
+  $("replay").hidden=false;
+  renderEvents();
+  if(frames.length) drawReplay(0);
+  $("replay").scrollIntoView({behavior:"smooth"});
+}
+function drawReplay(i){
+  const f=rp.frames[i]; const cv=$("replayCanvas"), ctx=cv.getContext("2d");
+  ctx.clearRect(0,0,cv.width,cv.height);
+  if(!f) return;
+  drawPose(ctx,cv.width,cv.height,f.p,new Set(f.bad||[]));
+  rp.idx=i; $("seek").value=i;
+  $("replayInfo").textContent = f.v!=null ? "Range of motion "+Math.round(f.v*100)+"%" : "";
+}
+function seekTo(i){
+  stopPlay();
+  drawReplay(i);
+}
+function stopPlay(){
+  rp.playing=false; rp.last=0;
+  cancelAnimationFrame(rp.raf);
+  $("playBtn").textContent="Play";
+}
+function replayStep(ts){
+  if(!rp.playing) return;
+  const f=rp.frames;
+  const dt = rp.last ? ts-rp.last : 0; rp.last=ts;
+  rp.pos += dt*rp.speed;
+  let i=rp.idx;
+  while(i<f.length-1 && f[i+1].t<=rp.pos) i++;
+  drawReplay(i);
+  if(i>=f.length-1){ stopPlay(); return; }
+  rp.raf=requestAnimationFrame(replayStep);
+}
+function togglePlay(){
+  if(rp.playing){ stopPlay(); return; }
+  if(!rp.frames.length) return;
+  if(rp.idx>=rp.frames.length-1) rp.idx=0;
+  rp.pos=rp.frames[rp.idx].t;
+  rp.last=0; rp.playing=true;
+  $("playBtn").textContent="Pause";
+  rp.raf=requestAnimationFrame(replayStep);
+}
+function renderEvents(){
+  const box=$("events");
+  if(!rp.events.length){ box.innerHTML=`<p class="muted">No form problems flagged in this set.</p>`; return; }
+  box.innerHTML = rp.events.map((e,n)=>`<button class="btn small" data-jump="${e.idx}">${e.text}</button>`).join("");
+}
+
+function saveHistory(entries){
+  try{
+    const h=JSON.parse(localStorage.getItem(HKEY)||"[]");
+    h.unshift(...entries);
+    localStorage.setItem(HKEY, JSON.stringify(h.slice(0,300)));
+  }catch(e){}
+}
+
+function showSummary(){
+  showScreen("summary");
+  const keys=Object.keys(state.blocks).filter(k=>state.blocks[k].sets.length);
+  if(!keys.length){
+    $("sumBody").innerHTML=`<p>No reps counted.</p>`;
+    return;
+  }
+  const now=new Date().toISOString();
+  const entries=[];
+  let html="";
+  for(const k of keys){
+    const sets=state.blocks[k].sets;
+    const reps=sets.reduce((a,s)=>a+s.reps,0);
+    const forms=sets.filter(s=>s.form!==null).map(s=>s.form);
+    const avg=forms.length?forms.reduce((a,b)=>a+b,0)/forms.length:null;
+    entries.push({date:now, exercise:EX[k].name, reps, form:avg===null?null:Math.round(avg*100), weight:state.weight});
+    html+=`<h2>${EX[k].name}</h2>
+      <p>${reps} reps in ${sets.length} set${sets.length===1?"":"s"}. Form ${avg===null?"-":Math.round(avg*100)+"%"}.</p>
+      <table><tr><th>Set</th><th>Reps</th><th>Form</th><th></th></tr>` +
+      sets.map((s,i)=>`<tr><td>Set ${i+1}</td><td>${s.reps}</td><td>${s.form===null?"-":Math.round(s.form*100)+"%"}</td>
+        <td><button class="btn small" data-k="${k}" data-s="${i}">Replay</button></td></tr>`).join("") +
+      `</table>`;
+  }
+  html+=`<p class="lead">Form is the share of checks each rep passed. The replay shows the skeleton only. No video is kept.</p>`;
+  $("sumBody").innerHTML=html;
+  $("replay").hidden=true;
+  saveHistory(entries);
+}
+
+function renderHistory(){
+  let h=[];
+  try{ h=JSON.parse(localStorage.getItem(HKEY)||"[]"); }catch(e){}
+  if(!h.length){ $("histBody").innerHTML=`<p>No sessions saved yet. Finish a set to start your history.</p>`; return; }
+  const byEx={};
+  for(const e of h){ (byEx[e.exercise]=byEx[e.exercise]||[]).push(e); }
+  $("histBody").innerHTML = Object.keys(byEx).map(name=>{
+    const rows=byEx[name].slice(0,10).map(e=>{
+      const d=new Date(e.date).toLocaleDateString(undefined,{day:"numeric",month:"short"});
+      const f=e.form===null?0:e.form;
+      return `<tr><td>${d}</td><td>${e.reps}</td><td>${e.weight??"-"}</td>
+        <td><div class="bar" aria-label="Form ${f} percent"><span style="width:${f}%"></span></div></td><td>${f}%</td></tr>`;
+    }).join("");
+    return `<h3>${name}</h3><table><tr><th>Date</th><th>Reps</th><th>kg</th><th>Form</th><th></th></tr>${rows}</table>`;
+  }).join("");
+}
+
+/* ---------- events ---------- */
+$("startBtn").addEventListener("click", startWorkout);
+$("stopBtn").addEventListener("click", stopWorkout);
+$("finishSet").addEventListener("click", ()=>{
+  if(state.reps===0){ setCue("No reps yet in this set.",""); return; }
+  logSet(); resetSet(); say("Set saved");
+});
+$("exSelect").addEventListener("change", e=>changeExercise(e.target.value));
+$("switchCam").addEventListener("click", async ()=>{
+  state.facing = state.facing==="user" ? "environment" : "user";
+  state.sm=null;
+  try{ await openCamera(); }catch(e){ setCue("Could not switch camera.","warn"); }
+});
+$("voiceBtn").addEventListener("click", e=>{
+  state.voice=!state.voice;
+  e.currentTarget.textContent = state.voice ? "Voice on" : "Voice off";
+});
+$("refBtn").addEventListener("click", ()=>{
+  const box=$("refBox");
+  box.innerHTML=thumbs(state.ex);
+  box.hidden=!box.hidden;
+});
+$("againBtn").addEventListener("click", ()=>{ showScreen("setup"); renderCards(); });
+$("historyBtn").addEventListener("click", ()=>{ renderHistory(); showScreen("history"); });
+$("histBack").addEventListener("click", ()=>{ showScreen("setup"); renderCards(); });
+$("sumBody").addEventListener("click", e=>{
+  const b=e.target.closest("[data-k]"); if(!b) return;
+  const set=state.blocks[b.dataset.k].sets[Number(b.dataset.s)];
+  openReplay(set.frames, set.events, EX[b.dataset.k].name+": set "+(Number(b.dataset.s)+1));
+});
+$("events").addEventListener("click", e=>{
+  const b=e.target.closest("[data-jump]"); if(!b) return;
+  seekTo(Number(b.dataset.jump));
+});
+$("playBtn").addEventListener("click", togglePlay);
+$("seek").addEventListener("input", e=>seekTo(Number(e.target.value)));
+$("speed").addEventListener("change", e=>{ rp.speed=Number(e.target.value); });
+$("closeReplay").addEventListener("click", ()=>{ stopPlay(); $("replay").hidden=true; });
+
+renderCards();
+</script>
+</body>
+</html>
