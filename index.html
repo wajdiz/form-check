@@ -145,7 +145,7 @@ th{font-size:14px;color:var(--muted);font-weight:600}
 .hud-top select{flex:1;min-width:60px;min-height:46px;padding:4px 10px;border-radius:12px;border:0;background:var(--night);color:#fff;font-weight:600}
 .hbtn{flex:none;min-height:46px;padding:0 12px;border-radius:12px;border:0;background:var(--night);color:#fff;font-weight:600;font-size:16px;white-space:nowrap}
 .hbtn.stop{background:var(--red)}
-.hbtn.main{background:#fff;color:var(--ink)}
+.hbtn.main,.hbtn[aria-pressed="true"]{background:#fff;color:var(--ink)}
 .counter{--p:0;position:absolute;left:12px;top:calc(70px + env(safe-area-inset-top));z-index:2;width:132px;height:132px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--okc) calc(var(--p)*1%),rgba(255,255,255,.22) 0)}
 .counter .in{width:112px;height:112px;border-radius:50%;background:var(--night);display:flex;flex-direction:column;align-items:center;justify-content:center}
 .counter .num{font-family:var(--display);font-weight:700;font-size:58px;line-height:.9}
@@ -180,6 +180,9 @@ th{font-size:14px;color:var(--muted);font-weight:600}
   .cue{font-size:26px}.tip{display:none}.rest .n{font-size:96px}
 }
 
+.setd{border-top:1px solid var(--line);padding:4px 0}
+.setd summary{font-weight:600;min-height:44px;display:flex;align-items:center;cursor:pointer}
+.setd .events{margin:0 0 10px}
 /* summary */
 .score{display:flex;gap:16px;align-items:center;margin:14px 0}
 .ring{--p:0;flex:none;width:120px;height:120px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--green) calc(var(--p)*1%),var(--line) 0)}
@@ -297,6 +300,7 @@ th{font-size:14px;color:var(--muted);font-weight:600}
         <h3>What the coach checks</h3>
         <label class="field">Range of motion<select id="cRange">
           <option value="full">Full range: push me to full depth</option>
+          <option value="own">My own range: judged against my best reps so far</option>
           <option value="comfort">Comfortable range: posture checks only</option>
         </select></label>
         <label class="check"><input type="checkbox" id="cTempo"><span>Tempo<small>Flags reps that are rushed for your goal.</small></span></label>
@@ -371,6 +375,10 @@ th{font-size:14px;color:var(--muted);font-weight:600}
     <p style="margin:0;font-size:19px">Rest</p>
     <div class="n" id="restNum">0</div>
     <p class="nx" id="restNext"></p>
+    <p style="margin:10px 0 0">How many more reps could you have done?</p>
+    <div class="hrow" id="rirRow" style="justify-content:center">
+      <button class="hbtn" data-rir="0">0</button><button class="hbtn" data-rir="1">1</button><button class="hbtn" data-rir="2">2</button><button class="hbtn" data-rir="3">3</button><button class="hbtn" data-rir="4">4 or more</button>
+    </div>
     <div class="row">
       <button class="hbtn" id="restAdd">Add 15 seconds</button>
       <button class="hbtn main" id="restSkip">Skip rest</button>
@@ -398,7 +406,7 @@ th{font-size:14px;color:var(--muted);font-weight:600}
       <div class="ctrl">
         <button class="btn small" id="playBtn">Play</button>
         <input type="range" id="seek" min="0" max="0" value="0" aria-label="Replay position">
-        <select id="speed" aria-label="Speed"><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option></select>
+        <select id="speed" aria-label="Speed"><option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option></select>
       </div>
       <div class="events" id="events"></div>
       <div class="ctrl"><button class="btn small quiet" id="closeReplay">Close replay</button></div>
@@ -408,6 +416,7 @@ th{font-size:14px;color:var(--muted);font-weight:600}
       <button class="btn primary wide" id="againBtn">Done</button>
       <button class="btn quiet wide" id="sumProfile">Change my goal or coach settings</button>
       <button class="btn wide" id="shareBtn">Share this summary</button>
+      <button class="btn quiet wide" id="dataBtn">Download session data (for analysis)</button>
     </div>
   </div>
 </section>
@@ -705,19 +714,19 @@ function thumbs(key){
   </div>`;
 }
 function drawPose(ctx,W,H,p,bad){
-  const px=q=>[q[0]*W,q[1]*H];
-  const segs=[["S","E"],["E","W"],["S","P"],["P","K"],["K","A"]];
+  const px=q=>[q[0]*W,q[1]*H], isBad=k=>bad.has(k.replace("2",""));
+  const segs=[["S","E"],["E","W"],["S","P"],["P","K"],["K","A"],["S2","E2"],["E2","W2"],["S2","P2"],["P2","K2"],["K2","A2"],["S","S2"],["P","P2"]];
   ctx.lineCap="round"; ctx.lineWidth=W*0.012;
   for(const [a,b] of segs){
     if(!p[a]||!p[b]) continue;
     const [x1,y1]=px(p[a]), [x2,y2]=px(p[b]);
-    ctx.strokeStyle=(bad.has(a)||bad.has(b))?"#FFC046":"#5BE08F";
+    ctx.strokeStyle=(isBad(a)||isBad(b))?"#FFC046":"#5BE08F";
     ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
   }
   for(const k of Object.keys(p)){
     const [x,y]=px(p[k]);
-    ctx.fillStyle=bad.has(k)?"#FFC046":"#FFFFFF";
-    ctx.beginPath(); ctx.arc(x,y,W*(bad.has(k)?0.02:0.012),0,Math.PI*2); ctx.fill();
+    ctx.fillStyle=isBad(k)?"#FFC046":"#FFFFFF";
+    ctx.beginPath(); ctx.arc(x,y,W*(isBad(k)?0.02:0.012),0,Math.PI*2); ctx.fill();
   }
 }
 function draw(pn,bad){
@@ -733,70 +742,58 @@ function angle(a,b,c){
   return Math.acos(Math.max(-1,Math.min(1,d/m)))*180/Math.PI;
 }
 function smooth(lm){
-  if(!state.sm){ state.sm=lm.map(p=>({x:p.x,y:p.y,v:p.visibility??0})); return; }
+  const fin=Number.isFinite;
+  if(!state.sm || state.sm.length!==lm.length){ state.sm=lm.map(p=>({x:p.x,y:p.y,v:p.visibility??0})); return; }
   for(let i=0;i<lm.length;i++){
     const p=lm[i], q=state.sm[i];
-    state.sm[i]={x:q.x+(p.x-q.x)*0.6, y:q.y+(p.y-q.y)*0.6, v:p.visibility??0};
+    /* A bad value from one frame must not stick: fall back to the new reading. */
+    const x=fin(q.x)&&fin(p.x) ? q.x+(p.x-q.x)*0.6 : p.x, y=fin(q.y)&&fin(p.y) ? q.y+(p.y-q.y)*0.6 : p.y;
+    state.sm[i]={x, y, v:fin(x)&&fin(y) ? (p.visibility??0) : 0};
   }
 }
-function metricsSide(asp){
-  const sm=state.sm;
-  const avg=I=>I.reduce((a,i)=>a+sm[i].v,0)/I.length;
-  const L=[11,13,15,23,25,27], R=[12,14,16,24,26,28];
-  const side = avg(L)>=avg(R) ? IDX.L : IDX.R;
-  const need=[side.s,side.e,side.w,side.h,side.k,side.a];
-  if(Math.min(...need.map(i=>sm[i].v))<0.55) return null;
-  const pt=i=>({x:sm[i].x*asp, y:sm[i].y});
-  const S=pt(side.s), E=pt(side.e), W=pt(side.w), P=pt(side.h), K=pt(side.k), A=pt(side.a);
-  const torso=Math.hypot(S.x-P.x,S.y-P.y);
-  if(torso<0.15) return null;
-  return {
-    pts:{S,E,W,P,K,A,N:pt(0)},
-    knee:angle(P,K,A), elbow:angle(S,E,W), hip:angle(S,P,K), body:angle(S,P,A),
-    lean:Math.atan2(Math.abs(S.x-P.x),Math.abs(S.y-P.y))*180/Math.PI,
-    lift:(A.y-P.y)/torso,
-    drift:Math.abs(E.x-S.x)/torso,
-    raise:angle(P,S,E)
-  };
+const VIS=0.5;
+const angOf=(a,b,c)=>a&&b&&c ? angle(a,b,c) : null;
+function sidePts(asp,I){
+  const sm=state.sm, J={S:I.s,E:I.e,W:I.w,P:I.h,K:I.k,A:I.a}, p={}; let vis=0, n=0;
+  for(const k in J) if(sm[J[k]].v>=VIS){ p[k]={x:sm[J[k]].x*asp, y:sm[J[k]].y}; vis+=sm[J[k]].v; n++; }
+  return {p, n, conf:n?vis/n:0};
 }
-/* Picks the view from the body in frame: side view when the shoulders overlap, front or back view when both sides are visible and the shoulders are wide. */
+/* Metrics for one side. Anything that needs a joint the camera cannot see is null, not a guess. */
+function sideVals(p){
+  const torso = p.S&&p.P ? Math.hypot(p.S.x-p.P.x,p.S.y-p.P.y) : null;
+  return {torso,
+    knee:angOf(p.P,p.K,p.A), elbow:angOf(p.S,p.E,p.W), hip:angOf(p.S,p.P,p.K), body:angOf(p.S,p.P,p.A),
+    raise:angOf(p.P,p.S,p.E),
+    lean:torso ? Math.atan2(Math.abs(p.S.x-p.P.x),Math.abs(p.S.y-p.P.y))*180/Math.PI : null,
+    lift:torso&&p.A ? (p.A.y-p.P.y)/torso : null,
+    drift:torso&&p.E ? Math.abs(p.E.x-p.S.x)/torso : null};
+}
+/* Picks the view from the body in frame. Side view: one side is used, knee caving and shoulder tilt are not observable.
+   Front view: left and right are measured separately, torso lean is not observable. */
 function metrics(asp){
   const sm=state.sm;
-  const pt=i=>({x:sm[i].x*asp, y:sm[i].y});
-  const L=[11,13,15,23,25,27], R=[12,14,16,24,26,28];
-  const okSide=I=>I.every(i=>sm[i].v>=0.5);
-  const tor=(Math.hypot(pt(11).x-pt(23).x,pt(11).y-pt(23).y)+Math.hypot(pt(12).x-pt(24).x,pt(12).y-pt(24).y))/2;
-  const shW=Math.hypot(pt(11).x-pt(12).x, pt(11).y-pt(12).y);
-  if(okSide(L) && okSide(R) && tor>=0.15 && shW>0.5*tor) return frontMetrics(asp);
-  const m=metricsSide(asp);
-  if(m){ m.view="side"; m.tilt=0; m.valgus=0; }
-  return m;
-}
-function frontMetrics(asp){
-  const sm=state.sm;
-  const pt=i=>({x:sm[i].x*asp, y:sm[i].y});
-  const mk=(s,e,w,h,k,a)=>({S:pt(s),E:pt(e),W:pt(w),P:pt(h),K:pt(k),A:pt(a)});
-  const l=mk(11,13,15,23,25,27), r=mk(12,14,16,24,26,28);
-  const tor=(Math.hypot(l.S.x-l.P.x,l.S.y-l.P.y)+Math.hypot(r.S.x-r.P.x,r.S.y-r.P.y))/2;
-  if(tor<0.15) return null;
-  const mid=(l.P.x+r.P.x)/2;
-  const avgV=I=>I.reduce((a,i)=>a+sm[i].v,0)/I.length;
-  const use = avgV([11,13,15,23,25,27])>=avgV([12,14,16,24,26,28]) ? l : r;
-  const both=f=>(f(l)+f(r))/2;
-  // Knee moving toward the midline, relative to leg length (knees caving in).
-  const valgusOf=s=>Math.max(0, Math.abs(s.A.x-mid)-Math.abs(s.K.x-mid))/(Math.hypot(s.P.x-s.A.x,s.P.y-s.A.y)+1e-9);
-  return {
-    pts:{S:use.S,E:use.E,W:use.W,P:use.P,K:use.K,A:use.A,N:pt(0)},
-    knee:both(f=>angle(f.P,f.K,f.A)), elbow:both(f=>angle(f.S,f.E,f.W)),
-    hip:both(f=>angle(f.S,f.P,f.K)), body:both(f=>angle(f.S,f.P,f.A)),
-    lean:0,
-    lift:((l.A.y-l.P.y)+(r.A.y-r.P.y))/2/tor,
-    drift:(Math.abs(l.E.x-l.S.x)+Math.abs(r.E.x-r.S.x))/2/tor,
-    raise:both(f=>angle(f.P,f.S,f.E)),
-    tilt:Math.atan2(Math.abs(l.S.y-r.S.y), Math.abs(l.S.x-r.S.x))*180/Math.PI,
-    valgus:Math.max(valgusOf(l),valgusOf(r)),
-    view:"front"
-  };
+  const L=sidePts(asp,IDX.L), R=sidePts(asp,IDX.R), lv=sideVals(L.p), rv=sideVals(R.p);
+  const N = sm[0].v>=VIS ? {x:sm[0].x*asp, y:sm[0].y} : null;
+  const front = lv.torso && rv.torso && Math.hypot(L.p.S.x-R.p.S.x, L.p.S.y-R.p.S.y) > 0.5*(lv.torso+rv.torso)/2;
+  if(front){
+    const tor=(lv.torso+rv.torso)/2;
+    const avg=k=>lv[k]!==null&&rv[k]!==null ? (lv[k]+rv[k])/2 : (lv[k]!==null ? lv[k] : rv[k]);
+    const diff=k=>lv[k]!==null&&rv[k]!==null ? lv[k]-rv[k] : null;
+    const mid=(L.p.P.x+R.p.P.x)/2;
+    const valg=q=>q.K&&q.A ? Math.max(0, Math.abs(q.A.x-mid)-Math.abs(q.K.x-mid))/(Math.hypot(q.P.x-q.A.x,q.P.y-q.A.y)+1e-9) : null;
+    const vl=valg(L.p), vr=valg(R.p);
+    const pts={...L.p}; for(const k in R.p) pts[k+"2"]=R.p[k]; if(N) pts.N=N;
+    return {view:"front", far:tor<0.15, pts, conf:(L.conf*L.n+R.conf*R.n)/(L.n+R.n),
+      knee:avg("knee"), elbow:avg("elbow"), hip:avg("hip"), body:avg("body"), raise:avg("raise"), lift:avg("lift"), drift:avg("drift"),
+      lean:null,
+      tilt:Math.atan2(Math.abs(L.p.S.y-R.p.S.y), Math.abs(L.p.S.x-R.p.S.x))*180/Math.PI,
+      valgus: vl===null&&vr===null ? null : Math.max(vl||0, vr||0),
+      asym:{knee:diff("knee"), elbow:diff("elbow"), raise:diff("raise"), hip:diff("hip")}};
+  }
+  const use = (lv.torso&&rv.torso) ? (L.conf*L.n>=R.conf*R.n ? L : R) : lv.torso ? L : rv.torso ? R : null;
+  if(!use) return null;
+  const vals = use===L ? lv : rv, pts={...use.p}; if(N) pts.N=N;
+  return {view:"side", far:vals.torso<0.15, pts, conf:use.conf, ...vals, tilt:null, valgus:null, asym:{}};
 }
 function normalize(pts,asp){
   const o={};
@@ -805,10 +802,31 @@ function normalize(pts,asp){
 }
 function track(w,m){
   for(const k of TRACK){
-    w.min[k]=Math.min(w.min[k]??Infinity, m[k]);
-    w.max[k]=Math.max(w.max[k]??-Infinity, m[k]);
+    const v=m[k];
+    if(v===null || v===undefined || Number.isNaN(v)) continue;
+    w.min[k]=Math.min(w.min[k]??Infinity, v);
+    w.max[k]=Math.max(w.max[k]??-Infinity, v);
   }
 }
+/* Which measurement an exercise counts on (knee, elbow, ...), found by probing its primary function once. */
+const PKEY={};
+function pkeyOf(k){
+  if(!(k in PKEY)){ let key=null; try{ EX[k].primary(new Proxy({}, {get:(_,q)=>{ key=q; return 0; }})); }catch(e){} PKEY[k]=key; }
+  return PKEY[k];
+}
+/* Which measurements each check reads, taken from the check's own source. Lets a check be skipped when its measurement was not visible. */
+const CHECKKEYS=new Map();
+function checkKeys(fn){
+  if(!CHECKKEYS.has(fn)) CHECKKEYS.set(fn, fn.toString().split("{ok:").slice(1).map(seg=>[...seg.matchAll(/w\.(?:min|max)\.(\w+)/g)].map(x=>x[1])));
+  return CHECKKEYS.get(fn);
+}
+/* Exercises whose check says "keep your torso still" get the same rule as a live cue, read from the check itself. */
+const STEADY=new Map();
+function steadyOf(fn){
+  if(!STEADY.has(fn)){ const m=fn.toString().match(/\(w\.max\.lean-w\.min\.lean\)<=(\d+),\s*text:"([^"]+)"/); STEADY.set(fn, m ? {deg:Number(m[1]), text:m[2]} : null); }
+  return STEADY.get(fn);
+}
+const LIMB={elbow:"arms", raise:"arms", knee:"legs", hip:"hips and legs", lift:"hips and legs", lean:"upper body", body:"whole body"};
 function progressOf(ex,v){
   const [a,b]=ex.range;
   return Math.max(0,Math.min(1,(v-a)/(b-a)));
@@ -907,17 +925,20 @@ function updateHud(){
 }
 function resetSet(){
   state.reps=0; state.setScores=[]; state.phase="rest"; state.work=null; state.setEvents=[];
-  state.peaks=[]; state.peak=0; state.fatigueSaid=false;
+  state.peaks=[]; state.durs=[]; state.peak=0; state.fatigueSaid=false; state.repLog=[]; state.confSum=0; state.confN=0;
   $("feedback").textContent=""; $("feedback").className="feedback";
   updateHud();
 }
 function ensureBlock(k){ if(!state.blocks[k]) state.blocks[k]={sets:[]}; return state.blocks[k]; }
 function logSet(){
-  if(state.reps===0) return;
+  if(state.reps===0) return null;
   const f=state.setScores.length ? state.setScores.reduce((a,b)=>a+b,0)/state.setScores.length : null;
   const blk=ensureBlock(state.ex); blk.planned=state.plan[state.step].sets;
-  blk.sets.push({reps:state.reps, form:f, frames:state.frames, events:state.setEvents, target:target()});
+  const set={reps:state.reps, form:f, frames:state.frames, events:state.setEvents, target:target(), log:state.repLog,
+    conf:state.confN ? state.confSum/state.confN : null, rir:null};
+  blk.sets.push(set);
   state.frames=[]; state.setEvents=[];
+  return set;
 }
 function recordFrame(pn,bad,prog){
   if(!state.running) return;
@@ -925,38 +946,60 @@ function recordFrame(pn,bad,prog){
   if(state.frameN%3!==0 || state.frames.length>=3000) return;
   state.frames.push({t:performance.now(), p:pn, bad:[...bad], v:prog});
 }
+/* Scores one rep. Each check has a weight; checks whose measurement was not visible are left out and listed as not judged. */
 function finishRep(){
-  const ex=EX[state.ex], c=state.coach;
-  let checks=ex.checks(state.work);
-  if(c.range==="comfort") checks=checks.filter(x=>!ROM.test(x.text));
+  const ex=EX[state.ex], c=state.coach, w=state.work;
   const dur=(performance.now()-state.workAt)/1000;
-  if(c.tempo && !FAST.test(ex.name)) checks.push({ok:dur>=state.dose.minRep, text:"Slow down and control the movement"});
-  const bad=checks.filter(x=>!x.ok);
+  state.phase="rest"; state.work=null;
+  if(dur<0.3 || state.peak<0.5){ state.peak=0; return; }
+  const items=[], keys=checkKeys(ex.checks);
+  const unseen=state.unseen[state.ex]=state.unseen[state.ex]||{};
+  let romText="";
+  ex.checks(w).forEach((ch,i)=>{
+    if(ROM.test(ch.text)){ romText=romText||ch.text; return; }
+    if(!(keys[i]||[]).every(k=>k in w.min)){ unseen[ch.text]=state.repView; return; }
+    items.push({kind:"posture", wt:2, ok:!!ch.ok, text:ch.text});
+  });
+  if(c.range!=="comfort"){
+    const full = c.range==="own" ? Math.min(1, state.cal[state.ex]||1) : 1;
+    items.push({kind:"range", wt:2, ok:state.peak>=0.85*full, text:romText||"Use your full range"});
+  }
+  if(c.tempo && !FAST.test(ex.name)) items.push({kind:"tempo", wt:1, ok:dur>=state.dose.minRep, text:"Slow down and control the movement"});
+  if(state.asymPeak!==null) items.push({kind:"symmetry", wt:1, ok:Math.abs(state.asymPeak)<=15, text:"Left and right sides are uneven"});
+  const bad=items.filter(x=>!x.ok);
+  const tot=items.reduce((a,x)=>a+x.wt,0);
+  const score=tot ? items.reduce((a,x)=>a+(x.ok?x.wt:0),0)/tot : 1;
   state.reps++;
-  state.setScores.push(checks.length ? (checks.length-bad.length)/checks.length : 1);
+  state.setScores.push(score);
+  const kinds={};
+  for(const it of items){ const k=kinds[it.kind]=kinds[it.kind]||[0,0]; k[0]+=it.ok?1:0; k[1]++; }
+  state.repLog.push({n:state.reps, score:Math.round(score*100), notes:bad.map(x=>x.text), dur:+dur.toFixed(2), peak:+state.peak.toFixed(2),
+    asym:state.asymPeak===null?null:Math.round(state.asymPeak), view:state.repView, f:state.repFrame, kinds});
   const tally=state.issues[state.ex]=state.issues[state.ex]||{};
   for(const b of bad) tally[b.text]=(tally[b.text]||0)+1;
   const text = bad.length ? `Rep ${state.reps}: ${bad.map(x=>x.text).join(". ")}.` : `Rep ${state.reps}: good form.`;
   if(bad.length) state.setEvents.push({idx:Math.max(0,state.frames.length-1), text});
   const fb=$("feedback"); fb.textContent=text; fb.className="feedback "+(bad.length?"warn":"good");
-  state.peaks.push(state.peak); state.peak=0;
-  state.phase="rest"; state.work=null;
+  state.peaks.push(state.peak); state.durs.push(dur); state.peak=0;
   updateHud();
   if(c.autoRest && state.reps>=target() && state.setIdx<state.plan[state.step].sets){ endSet(); return; }
-  /* Fatigue: the range of the last two reps has dropped well below the first two. */
-  const p=state.peaks;
-  if(!state.fatigueSaid && p.length>=4 && (p[p.length-1]+p[p.length-2]) < 0.8*(p[0]+p[1])){
-    state.fatigueSaid=true;
-    fb.textContent="Your range is getting shorter. End the set if you can't keep full reps."; fb.className="feedback warn";
-    say("Your range is getting shorter. End the set if you can't keep full reps.");
-    return;
+  /* Fatigue: range has dropped, or reps have slowed a lot, compared with the first two reps. */
+  const p=state.peaks, d=state.durs, n=p.length;
+  if(!state.fatigueSaid && n>=4){
+    const shorter=(p[n-1]+p[n-2]) < 0.8*(p[0]+p[1]), slower=(d[n-1]+d[n-2]) > 1.6*(d[0]+d[1]);
+    if(shorter || slower){
+      state.fatigueSaid=true;
+      const msg = shorter ? "Your range is getting shorter. End the set if you can't keep full reps." : "Your reps are slowing down. One or two more good ones, then rest.";
+      fb.textContent=msg; fb.className="feedback warn"; say(msg);
+      return;
+    }
   }
   repSpeech(state.reps,bad);
 }
 function endSet(){
   if(state.reps===0){ setCue("No reps yet in this set.",""); return; }
   const st=state.plan[state.step];
-  logSet(); state.setIdx++;
+  state.lastSet=logSet(); state.setIdx++;
   let next;
   if(state.setIdx<st.sets){
     next=`Next: ${EX[state.ex].name}, set ${state.setIdx+1} of ${st.sets}, ${st.reps} reps`;
@@ -977,6 +1020,7 @@ function endSet(){
 function startRest(sec,label){
   state.resting=true; state.restEnd=Date.now()+sec*1000; state.restSaid=false;
   $("restNext").textContent=label; $("rest").hidden=false;
+  $("rirRow").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed","false"));
   tickRest();
 }
 function tickRest(){
@@ -1017,6 +1061,12 @@ function resumeWorkout(){
   if(state.resting){ state.restEnd=Date.now()+state.restLeft; tickRest(); }
   else{ setCue("Start when you are ready.",""); say("Back to it."); }
 }
+function positionHint(m,pn){
+  const xs=Object.values(pn).map(q=>q[0]), ys=Object.values(pn).map(q=>q[1]);
+  if(Math.min(...xs)<0.02 || Math.max(...xs)>0.98 || Math.min(...ys)<0.02 || Math.max(...ys)>0.98) return ["Part of you is at the edge of the picture. Step back a little.","warn"];
+  if(m.conf<0.65) return ["Tracking is weak. Add light or clear the background.","warn"];
+  return [`Good position, ${m.view} view. Start when you are ready.`,"good"];
+}
 function onResults(res){
   if(state.faceOn && performance.now()-state.faceAt>8000){
     draw(null,new Set());
@@ -1025,27 +1075,44 @@ function onResults(res){
     return;
   }
   const lm=res.landmarks&&res.landmarks[0];
-  if(!lm){ state.sm=null; draw(null,new Set()); if(!state.resting) setCue("Step into view. Your whole body should show.","warn"); return; }
+  if(!lm){ state.sm=null; draw(null,new Set()); if(!state.resting) setCue("Step into view.","warn"); return; }
   smooth(lm);
   const cv=$("overlay"); const asp=cv.width/cv.height;
   const m=metrics(asp);
-  if(!m){ draw(null,new Set()); if(!state.resting) setCue("Move back so your whole body shows.","warn"); return; }
+  if(!m){ draw(null,new Set()); if(!state.resting) setCue("I need to see your shoulders and hips. Step back or move the camera.","warn"); return; }
   const pn=normalize(m.pts,asp);
+  if(m.far){ draw(pn,new Set()); if(!state.resting) setCue("Move closer to the camera.","warn"); return; }
   if(state.resting){ draw(pn,new Set()); return; }
-  const ex=EX[state.ex];
+  const ex=EX[state.ex], pk=pkeyOf(state.ex);
   const v=ex.primary(m);
+  if(v===null || v===undefined || Number.isNaN(v)){
+    draw(pn,new Set());
+    setCue(`I can't see your ${LIMB[pk]||"body"} clearly. Move the camera so they are in view.`,"warn");
+    return;
+  }
   const prog=progressOf(ex,v);
   $("rom").style.height=Math.round(prog*100)+"%";
-  if(state.phase==="rest" && ex.engage(v)){ state.phase="work"; state.work={min:{},max:{}}; state.workAt=performance.now(); state.peak=0; }
-  if(state.phase==="work"){ track(state.work,m); state.peak=Math.max(state.peak,prog); }
-  const live=ex.live(m) || (m.view==="front" && m.tilt>12 ? {text:"Keep your shoulders level", joints:[]} : null);
+  state.confSum+=m.conf; state.confN++;
+  /* A rep starts at 45% of the range and ends back at 20%, so short reps are counted and flagged instead of ignored. */
+  if(state.phase==="rest" && prog>=0.45){
+    state.phase="work"; state.work={min:{},max:{}}; state.workAt=performance.now();
+    state.peak=0; state.asymPeak=null; state.repFrame=state.frames.length; state.repView=m.view;
+  }
+  if(state.phase==="work"){
+    track(state.work,m);
+    if(prog>=state.peak){ state.peak=prog; const a=m.asym[pk]; state.asymPeak = (a===null||a===undefined) ? null : a; }
+  }
+  let live=ex.live(m) || (m.view==="front" && m.tilt>12 ? {text:"Keep your shoulders level", joints:[]} : null);
+  const st=steadyOf(ex.checks), wk=state.work;
+  if(!live && st && wk && wk.max.lean!==undefined && wk.max.lean-wk.min.lean>st.deg) live={text:st.text, joints:["S","P"]};
   const bad=new Set(live?live.joints:[]);
   draw(pn,bad);
   recordFrame(pn,bad,prog);
-  if(state.phase==="work" && ex.release(v)){ finishRep(); return; }
+  if(state.phase==="work" && prog<=0.2){ finishRep(); return; }
   if(live){ setCue(live.text,"warn"); liveSpeak(live.text); }
   else if(state.phase==="work") setCue("Good. Finish the rep.","good");
-  else setCue(state.reps ? "Next rep when ready." : "Start when you are ready.","");
+  else if(state.reps===0) setCue(...positionHint(m,pn));
+  else setCue("Next rep when ready.","");
 }
 
 /* ---------- model and camera ---------- */
@@ -1094,7 +1161,7 @@ async function startSession(plan,title){
   unlockVoice();
   state.coach=coach(); state.dose=dose(); state.voice=state.coach.voice;
   state.plan=plan.map(s=>({...s})); state.step=0; state.setIdx=0; state.title=title; state.ex=plan[0].ex;
-  state.blocks={}; state.issues={}; state.frames=[]; state.sm=null; state.frameN=0; state.resting=false; state.paused=false; $("pauseBox").hidden=true;
+  state.blocks={}; state.issues={}; state.unseen={}; state.lastSet=null; state.cal=ls.get("formcheck-cal-"+pid(),{}); state.frames=[]; state.sm=null; state.frameN=0; state.resting=false; state.paused=false; $("pauseBox").hidden=true;
   state.faceAt=0; state.startAt=performance.now(); state.startedAt=Date.now();
   state.profile=loadProfile(); state.faceOn=!!(state.coach.face && state.profile);
   $("active").classList.remove("enroll","bare"); $("panelToggle").textContent="Hide";
@@ -1365,15 +1432,21 @@ function statTiles(el){
 const lastFor=k=>hist().find(e=>e.key===k || (!e.key && e.exercise===EX[k].name));
 function advice(e){
   if(!e) return "";
-  const hit = Array.isArray(e.sets) && e.target && e.sets.slice(0,e.planned||e.sets.length).every(r=>r>=e.target);
+  const planned = Array.isArray(e.sets) ? e.sets.slice(0,e.planned||e.sets.length) : [];
+  const hit = planned.length && e.target && planned.every(r=>r>=e.target);
   const form = e.form===null||e.form===undefined ? null : e.form;
+  const rirs = Array.isArray(e.rir) ? e.rir.filter(x=>x!==null&&x!==undefined) : [];
+  const rir = rirs.length ? rirs[rirs.length-1] : null;
+  const fix = e.issue ? ` Main fix: ${e.issue}.` : "";
+  if(form!==null && form<70) return `Keep the same load until form improves.${fix}`;
   if(form!==null && form>=85 && hit){
-    if(e.weight){ const up=Math.max(e.weight+1, Math.round(e.weight*1.05*2)/2); return `You hit every set with clean form. Try about ${up} kg next time.`; }
-    return "You hit every set with clean form. Add 1 or 2 reps per set, or pick a harder variation.";
+    if(rir===0) return "You hit every set, but with nothing left. Repeat this once more before adding load.";
+    const big = rir!==null && rir>=3;
+    if(e.weight){ const up=Math.max(e.weight+1, Math.round(e.weight*(big?1.08:1.04)*2)/2); return `You hit every set with clean form${big?" and reps to spare":""}. Try about ${up} kg next time.`; }
+    return `You hit every set with clean form${big?" and reps to spare":""}. Add ${big?"2 or 3":"1 or 2"} reps per set, or pick a harder variation.`;
   }
-  if(form!==null && form<70) return `Keep the same load until form improves.${e.issue?` Main fix: ${e.issue}.`:""}`;
-  if(!hit && e.target) return `Stay at this level and aim for all ${e.target} reps in every set.${e.issue?` Main fix: ${e.issue}.`:""}`;
-  return `Repeat this target and aim for cleaner reps.${e.issue?` Main fix: ${e.issue}.`:""}`;
+  if(!hit && e.target) return `Stay at this level and aim for all ${e.target} reps in every set.${fix}`;
+  return `Repeat this target and aim for cleaner reps.${fix}`;
 }
 
 /* ---------- train, programs, progress, coach tabs ---------- */
@@ -1501,7 +1574,7 @@ function keepWeight(){
 
 /* ---------- summary, replay ---------- */
 const rp={frames:[],events:[],idx:0,pos:0,last:0,playing:false,speed:1,raf:0};
-function openReplay(frames,events,title){
+function openReplay(frames,events,title,at){
   stopPlay();
   rp.frames=frames; rp.events=events; rp.idx=0;
   $("replayTitle").textContent=title;
@@ -1510,13 +1583,19 @@ function openReplay(frames,events,title){
   const box=$("events");
   box.innerHTML = events.length ? events.map(e=>`<button class="btn small quiet" data-jump="${e.idx}">${esc(e.text)}</button>`).join("")
     : `<p class="muted" style="margin:0">No form problems flagged in this set.</p>`;
-  if(frames.length) drawReplay(0);
+  if(frames.length) drawReplay(Math.min(frames.length-1, at||0));
   $("replay").scrollIntoView({behavior:"smooth"});
 }
 function drawReplay(i){
   const f=rp.frames[i]; const cv=$("replayCanvas"), ctx=cv.getContext("2d");
   ctx.clearRect(0,0,cv.width,cv.height);
   if(!f) return;
+  /* Trail: the path of the wrist and hip over the last 30 stored frames. */
+  for(const key of ["W","P"]){
+    ctx.strokeStyle="rgba(255,255,255,.4)"; ctx.lineWidth=2; ctx.beginPath(); let on=false;
+    for(let j=Math.max(0,i-30); j<=i; j++){ const q=rp.frames[j].p[key]; if(!q) continue; on?ctx.lineTo(q[0]*cv.width,q[1]*cv.height):ctx.moveTo(q[0]*cv.width,q[1]*cv.height); on=true; }
+    ctx.stroke();
+  }
   drawPose(ctx,cv.width,cv.height,f.p,new Set(f.bad||[]));
   rp.idx=i; $("seek").value=i;
   $("replayInfo").textContent = f.v!=null ? "Range of motion "+Math.round(f.v*100)+"%" : "";
@@ -1546,45 +1625,83 @@ function togglePlay(){
   $("playBtn").textContent="Pause";
   rp.raf=requestAnimationFrame(replayStep);
 }
+const mean=a=>a.length ? a.reduce((x,y)=>x+y,0)/a.length : 0;
+const sdev=a=>{ const m=mean(a); return Math.sqrt(mean(a.map(x=>(x-m)*(x-m)))); };
 function showSummary(){
   showScreen("summary");
   $("replay").hidden=true;
   const keys=Object.keys(state.blocks).filter(k=>state.blocks[k].sets.length);
-  $("shareBtn").hidden=!keys.length;
+  $("shareBtn").hidden=$("dataBtn").hidden=!keys.length;
   if(!keys.length){
-    $("sumBody").innerHTML=`<div class="panel" style="margin-top:14px"><p style="margin:0">No reps were counted. Check that your whole body is in view and the light is good, then try again.</p></div>`;
+    $("sumBody").innerHTML=`<div class="panel" style="margin-top:14px"><p style="margin:0">No reps were counted. Check that the body parts you are training are in view and the light is good, then try again.</p></div>`;
     return;
   }
-  const old=hist(), w=weights(), now=new Date().toISOString(), entries=[];
+  const old=hist(), w=weights(), now=new Date().toISOString(), entries=[], cal={...state.cal};
   let html="", total=0, nsets=0; const allForms=[];
   for(const k of keys){
-    const sets=state.blocks[k].sets;
+    const sets=state.blocks[k].sets, all=sets.flatMap(s=>s.log);
     const reps=sets.reduce((a,s)=>a+s.reps,0);
-    const forms=sets.filter(s=>s.form!==null).map(s=>s.form);
-    const avg=forms.length?Math.round(forms.reduce((a,b)=>a+b,0)/forms.length*100):null;
+    const avg=all.length ? Math.round(mean(all.map(r=>r.score))) : null;
     if(avg!==null) allForms.push(avg);
     total+=reps; nsets+=sets.length;
     const best=Math.max(...sets.map(s=>s.reps));
     const prev=Math.max(0,...old.filter(e=>e.key===k).map(e=>e.best||0));
     const tally=state.issues[k]||{};
     const issue=Object.keys(tally).sort((a,b)=>tally[b]-tally[a])[0]||null;
-    const entry={date:now, key:k, exercise:EX[k].name, reps, sets:sets.map(s=>s.reps), best, target:sets[0].target, planned:state.blocks[k].planned||sets.length, form:avg, weight:w[k]??null, issue};
+    const planned=state.blocks[k].planned||sets.length;
+    const entry={date:now, key:k, exercise:EX[k].name, reps, sets:sets.map(s=>s.reps), best, target:sets[0].target, planned, form:avg, weight:w[k]??null, issue, rir:sets.map(s=>s.rir)};
     entries.push(entry);
+    if(all.length) cal[k]=Math.max(Math.min(1.1,Math.max(...all.map(r=>r.peak))), (cal[k]||0)*0.95);
+    /* measures */
+    const pct=kind=>{ let a=0,b=0; for(const r of all){ const q=r.kinds[kind]; if(q){ a+=q[0]; b+=q[1]; } } return b ? Math.round(a/b*100) : null; };
+    const peaks=all.map(r=>r.peak);
+    const consistency = peaks.length>=3 ? Math.max(0, Math.round(100*(1-2*sdev(peaks)/(mean(peaks)||1)))) : null;
+    const slows=sets.filter(s=>s.log.length>=4).map(s=>{ const d=s.log.map(r=>r.dur), n=d.length; return (d[n-1]+d[n-2])/(d[0]+d[1])-1; });
+    const slow = slows.length ? Math.round(mean(slows)*100) : null;
+    const confs=sets.map(s=>s.conf).filter(x=>x!==null);
+    const meas=[["Technique",avg],["Range",pct("range")],["Posture",pct("posture")],["Tempo",pct("tempo")],["Left/right",pct("symmetry")],["Consistency",consistency],["Tracking",confs.length?Math.round(mean(confs)*100):null]]
+      .filter(x=>x[1]!==null).map(([l,v])=>`<div><b>${v}%</b><span>${l}</span></div>`).join("")
+      + (slow!==null ? `<div><b>${slow>0?"+":""}${slow}%</b><span>Rep time, last vs first</span></div>` : "");
+    /* coach note: where form dropped */
+    let note="";
+    sets.forEach((s,si)=>{
+      if(note || s.log.length<5) return;
+      const base=mean(s.log.slice(0,3).map(r=>r.score));
+      const drop=s.log.find((r,i)=>i>=3 && r.score<=base-15);
+      if(drop) note=`In set ${si+1} your form dropped from rep ${drop.n}${drop.notes[0]?`: ${drop.notes[0].toLowerCase()}`:""}. Compare that rep with your first three in the replay.`;
+    });
+    if(!note && all.length>=5 && consistency!==null && consistency>=85) note="Your reps stayed consistent from first to last.";
+    const un=state.unseen[k]||{};
+    const unNote=["side","front"].map(view=>{
+      const t=Object.keys(un).filter(x=>un[x]===view).map(x=>x.toLowerCase());
+      return t.length ? `Not judged in your ${view}-view reps: ${t.join("; ")}. Film from the ${view==="side"?"front":"side"} to check ${t.length>1?"these":"this"}.` : "";
+    }).filter(Boolean).join(" ");
+    const bestSet=sets.reduce((a,s)=>s.reps>a.reps?s:a, sets[0]);
+    const e1 = entry.weight && bestSet.reps<=12 ? Math.round(entry.weight*(1+bestSet.reps/30)) : null;
     html+=`<div class="panel"><h3>${esc(EX[k].name)}${prev&&best>prev?`<span class="pb">New best set</span>`:""}</h3>
-      <p class="muted small">${reps} reps in ${sets.length} set${sets.length===1?"":"s"}${entry.weight?`, ${entry.weight} kg`:""}. Form ${avg===null?"-":avg+"%"}.</p>
-      <table><tr><th>Set</th><th>Reps</th><th>Form</th><th></th></tr>` +
-      sets.map((s,i)=>`<tr><td>${i+1}${i>=entry.planned?" (extra)":""}</td><td>${i>=entry.planned?s.reps:s.reps+" of "+s.target}</td><td>${s.form===null?"-":Math.round(s.form*100)+"%"}</td>
-        <td><button class="btn small quiet" data-k="${k}" data-s="${i}">Replay</button></td></tr>`).join("") +
-      `</table>
+      <p class="muted small">${reps} reps in ${sets.length} set${sets.length===1?"":"s"}${entry.weight?`, ${entry.weight} kg`:""}.${e1?` Estimated one-rep max about ${e1} kg.`:""}</p>
+      <div class="dose">${meas}</div>` +
+      sets.map((s,i)=>{
+        const sorted=[...s.log].sort((a,b)=>a.score-b.score), worst=sorted[0], top=sorted[sorted.length-1];
+        return `<details class="setd"${sets.length===1?" open":""}><summary>Set ${i+1}${i>=planned?" (extra)":""}: ${i>=planned?s.reps:s.reps+" of "+s.target} reps, form ${s.form===null?"-":Math.round(s.form*100)+"%"}${s.rir!==null?`, ${s.rir===4?"4 or more":s.rir} left in the tank`:""}</summary>
+          <div class="events">${s.log.map(r=>`<button class="btn small quiet" data-k="${k}" data-s="${i}" data-f="${r.f}">Rep ${r.n}: ${r.score}. ${esc(r.notes.join(". ")||"Good form")}</button>`).join("")}</div>
+          <div class="row" style="margin-bottom:8px">
+            <button class="btn small" data-k="${k}" data-s="${i}" data-f="${top?top.f:0}">Replay best rep${top?` (${top.n})`:""}</button>
+            <button class="btn small" data-k="${k}" data-s="${i}" data-f="${worst?worst.f:0}">Replay weakest rep${worst?` (${worst.n})`:""}</button>
+          </div></details>`;
+      }).join("") +
+      `${note?`<p style="margin:10px 0 0">${esc(note)}</p>`:""}
       ${issue?`<p style="margin:10px 0 0">Most common fix: ${esc(issue)} (${tally[issue]} rep${tally[issue]===1?"":"s"}).</p>`:""}
+      ${unNote?`<p class="muted small" style="margin:10px 0 0">${esc(unNote)}</p>`:""}
       <p class="note" style="margin-bottom:0">${esc(advice(entry))}</p></div>`;
   }
-  const overall=allForms.length?Math.round(allForms.reduce((a,b)=>a+b,0)/allForms.length):null;
+  ls.set("formcheck-cal-"+pid(), cal);
+  const overall=allForms.length?Math.round(mean(allForms)):null;
   const mins=Math.max(1,Math.round((Date.now()-state.startedAt)/60000));
   $("sumBody").innerHTML=`<div class="score"><div class="ring" style="--p:${overall??0}"><div>${overall===null?"-":overall+"%"}</div></div>
-    <div><h3>${esc(state.title||"Workout")}</h3><p style="margin:0">${total} reps, ${nsets} set${nsets===1?"":"s"}, ${mins} min.</p><p class="muted small" style="margin:0">The ring is your form score: the share of checks your reps passed.</p></div></div>`+html;
-  state.shareText=`Form check, ${new Date().toLocaleDateString()}\n${state.title||"Workout"}: ${total} reps, form ${overall===null?"-":overall+"%"}\n`+
-    entries.map(e=>`${e.exercise}: ${e.sets.join(", ")} reps${e.weight?` at ${e.weight} kg`:""}, form ${e.form===null?"-":e.form+"%"}`).join("\n");
+    <div><h3>${esc(state.title||"Workout")}</h3><p style="margin:0">${total} reps, ${nsets} set${nsets===1?"":"s"}, ${mins} min.</p><p class="muted small" style="margin:0">Technique score. Posture and range count double, tempo and left/right balance count once. Anything the camera could not see is left out, not guessed.</p></div></div>`+html;
+  state.shareText=`Form check, ${new Date().toLocaleDateString()}\n${state.title||"Workout"}: ${total} reps, technique ${overall===null?"-":overall+"%"}\n`+
+    entries.map(e=>`${e.exercise}: ${e.sets.join(", ")} reps${e.weight?` at ${e.weight} kg`:""}, technique ${e.form===null?"-":e.form+"%"}`).join("\n");
   saveHistory(entries);
 }
 
@@ -1631,6 +1748,20 @@ $("cVoiceSel").addEventListener("change", e=>{ ls.set("formcheck-voice", e.targe
 $("voiceTest").addEventListener("click", ()=>{ const was=state.voice; state.voice=true; unlockVoice(); say("Nice rep. Two more. Next rep, keep your chest up."); state.voice=was; });
 $("finishSet").addEventListener("click", endSet);
 $("restSkip").addEventListener("click", endRest);
+$("rirRow").addEventListener("click", e=>{
+  const b=e.target.closest("[data-rir]"); if(!b) return;
+  if(state.lastSet) state.lastSet.rir=Number(b.dataset.rir);
+  $("rirRow").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed", String(x===b)));
+});
+$("dataBtn").addEventListener("click", ()=>{
+  const data={app:"Form check", exported:new Date().toISOString(), title:state.title, settings:state.coach,
+    note:"Points are normalised image coordinates (x, y from 0 to 1) of the tracked joints: S shoulder, E elbow, W wrist, P hip, K knee, A ankle, N nose. A trailing 2 marks the right side in front view. v is progress through the range of motion.",
+    exercises:Object.keys(state.blocks).map(k=>({key:k, name:EX[k].name, sets:state.blocks[k].sets.map(s=>({reps:s.reps, target:s.target, technique:s.form, trackingConfidence:s.conf, repsInReserve:s.rir, repLog:s.log, frames:s.frames}))}))};
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:"application/json"}));
+  a.download="form-check-session.json"; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+});
 $("restAdd").addEventListener("click", ()=>{ state.restEnd+=15000; state.restSaid=false; });
 $("fitBtn").addEventListener("click", e=>{
   const s=$("stage"); s.classList.toggle("fit");
@@ -1669,7 +1800,7 @@ $("shareBtn").addEventListener("click", async ()=>{
 $("sumBody").addEventListener("click", e=>{
   const b=e.target.closest("[data-k]"); if(!b) return;
   const set=state.blocks[b.dataset.k].sets[Number(b.dataset.s)];
-  openReplay(set.frames, set.events, EX[b.dataset.k].name+", set "+(Number(b.dataset.s)+1));
+  openReplay(set.frames, set.events, EX[b.dataset.k].name+", set "+(Number(b.dataset.s)+1), Number(b.dataset.f||0));
 });
 $("events").addEventListener("click", e=>{ const b=e.target.closest("[data-jump]"); if(b){ stopPlay(); drawReplay(Number(b.dataset.jump)); } });
 $("playBtn").addEventListener("click", togglePlay);
