@@ -439,7 +439,7 @@ for(const [k,name,base] of BW){
 }
 
 const state = {ex:"squat", phase:"rest", work:null, reps:0, setScores:[], setEvents:[], frames:[], frameN:0,
-  blocks:{}, running:false, facing:"environment", stream:null, wake:null, voice:true, raf:0, sm:null,
+  blocks:{}, running:false, facing:"user", stream:null, wake:null, voice:true, raf:0, sm:null,
   landmarker:null, trace:[], weight:null, faceOK:false, faceAt:0, faceBusy:false, profile:null, tick:0};
 let faceapi=null;
 
@@ -761,7 +761,7 @@ async function enrollFace(){
   showScreen("active"); $("loading").hidden=false; $("loading").textContent="Loading face check";
   try{
     await loadFace();
-    state.facing="environment";
+    state.facing="user";
     await openCamera();
     $("loading").hidden=true;
     setCue("Look straight at the camera and hold still.","");
@@ -776,11 +776,11 @@ async function enrollFace(){
     for(const d of samples) for(let i=0;i<128;i++) avg[i]+=d[i]/samples.length;
     localStorage.setItem(faceKey(), JSON.stringify(Array.from(avg)));
     state.profile=avg;
-    stopStream(); state.facing="environment";
+    stopStream(); state.facing="user";
     showScreen("setup"); renderCards();
     $("setupMsg").textContent="Face saved. Starting a workout will check that it's you.";
   }catch(e){
-    stopStream(); state.facing="environment";
+    stopStream(); state.facing="user";
     showScreen("setup");
     $("setupMsg").textContent="Face setup failed. "+((e&&e.message)||String(e));
   }finally{
@@ -791,6 +791,7 @@ async function enrollFace(){
 /* ---------- screens and flow ---------- */
 function showScreen(id){
   if(id==="active") window.scrollTo(0,0);
+  if(id==="setup"){ $("enrollBtn").disabled=false; $("startBtn").disabled=false; }
   document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("active", s.id===id));
 }
 
