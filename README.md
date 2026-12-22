@@ -11,6 +11,7 @@ A camera coach for strength training that runs in the phone browser: https://waj
 - Links and QR codes for single exercises and whole workouts (for gyms and trainers)
 - Several people can keep separate profiles on one phone
 - Guided tours for every section, a Help page, and back navigation that follows the phone's back gesture
+- AI coach: written feedback from Claude on a workout or on recent training, through a relay that keeps the API key on the server (`server/ai-relay`), or with a user's own key
 - Optional: sign-in with an Atlas account, face check, voice commands, 3D joint angles
 
 Video is analysed on the device and is never uploaded. The app is a training aid, not medical advice.
@@ -30,5 +31,8 @@ No build step. Serve the folder with any static server.
 - `npm test`: unit tests for the data and the pose and scoring maths (Node 20 or later)
 - `npm run serve`, then `npm run test:e2e` in another terminal: browser test with a fake camera and simulated poses (needs Python Playwright, Chrome and ffmpeg)
 - `python3 tests/e2e_nav.py` (server running): navigation, Help and tours
+- `python3 tests/e2e_ai.py` (server running; `RELAY=1` for relay mode): photos and AI feedback with the APIs faked
+
+Photos in `img/` are from Unsplash (Unsplash License), credited in the app's Help page.
 
 Not yet validated against real people or expert ratings.

@@ -1,5 +1,6 @@
 import {REF, EX, BWBASE, GOALS, LEVELS, PLACES, PROGRAMS, tierOf, catOf, eqOf, noGear, eqLabel, CATS} from "./data.js";
 import {smooth, metrics, normalize, track, pkeyOf, steadyOf, LIMB, progressOf, scoreRep, classify} from "./pose.js";
+import {requestBody} from "../server/ai-relay/prompt.js";
 
 const $ = id => document.getElementById(id);
 const MODEL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
@@ -929,6 +930,8 @@ function advice(e){
 
 /* ---------- train, programs, progress, coach tabs ---------- */
 const stepsHTML=(plan,rm)=>`<ul class="steps">${plan.map((s,i)=>`<li><span>${esc(EX[s.ex].name)}${rm?` <button class="x" data-rm="${i}">Remove</button>`:""}</span><b>${s.sets} x ${s.reps}</b></li>`).join("")}</ul>`;
+/* Photo used for each program (Unsplash, credited in Help). */
+const PHOTO={push:"pushup-coach", pull:"dumbbells", legs:"squat", fullgym:"gym", fullhome:"pushup-coach", lowerhome:"squat", upperhome:"pushup-coach", starter:"trainer", cardio:"abwheel"};
 function renderTrain(){
   $("hello").textContent = personName()==="Me" ? "Train" : "Train, "+personName();
   statTiles($("trainStats"));
@@ -936,7 +939,7 @@ function renderTrain(){
   const c=coach(), list=PROGRAMS.filter(p=>p.place===c.place);
   const sessions=new Set(hist().map(e=>e.date)).size;
   const p=list[sessions%list.length], plan=planFor(p.ex);
-  $("pickBox").innerHTML=`<div class="panel pick">
+  $("pickBox").innerHTML=`<div class="panel pick"><img class="banner" src="img/${PHOTO[p.id]||"gym"}.jpg" alt="" loading="lazy">
     <p class="muted small" style="margin:0">Coach's pick for your goal: ${esc(GOALS[c.goal].label.toLowerCase())}</p>
     <h3 style="font-size:30px">${p.name}</h3>
     ${stepsHTML(plan)}
@@ -957,7 +960,7 @@ function renderPrograms(){
   const sorted=[...PROGRAMS].sort((a,b)=>(a.place===c.place?0:1)-(b.place===c.place?0:1));
   for(const p of sorted){
     const plan=planFor(p.ex);
-    html+=`<div class="panel"><h3>${p.name}</h3><p class="muted small" style="margin:0">${p.about} ${p.place==="gym"?"Gym.":"Home."}</p>${stepsHTML(plan)}
+    html+=`<div class="panel"><img class="banner" src="img/${PHOTO[p.id]||"gym"}.jpg" alt="" loading="lazy"><h3>${p.name}</h3><p class="muted small" style="margin:0">${p.about} ${p.place==="gym"?"Gym.":"Home."}</p>${stepsHTML(plan)}
       <button class="btn wide" data-prog="${p.id}">Start, about ${minutesFor(plan)} min</button></div>`;
   }
   $("progList").innerHTML=html;
@@ -970,7 +973,8 @@ function renderProgress(){
   const mx=Math.max(1,...reps);
   $("weekBars").innerHTML=days.map((d,i)=>`<div title="${reps[i]} reps"><i style="height:${Math.round(reps[i]/mx*100)}%"></i><span>${d.toLocaleDateString(undefined,{weekday:"short"})}</span></div>`).join("");
   $("csvBtn").hidden=!h.length;
-  if(!h.length){ $("histBody").innerHTML=`<div class="panel"><p style="margin:0">No sessions yet. Finish one set and your history, form trend and personal bests show up here.</p></div>`; return; }
+  $("aiHistBox").hidden=!h.length;
+  if(!h.length){ $("histBody").innerHTML=`<div class="panel"><img class="banner" src="img/squat.jpg" alt="" loading="lazy"><p style="margin:0">No sessions yet. Finish one set and your history, form trend and personal bests show up here.</p></div>`; return; }
   const byEx={};
   for(const e of h){ (byEx[e.exercise]=byEx[e.exercise]||[]).push(e); }
   $("histBody").innerHTML = Object.keys(byEx).map(name=>{
@@ -990,6 +994,7 @@ function renderCoach(){
   $("cVoice").checked=c.voice; $("cCount").checked=c.count; $("cTempo").checked=c.tempo; $("cAuto").checked=c.autoRest; $("cThree").checked=c.three; $("cCmd").checked=c.commands && !!SR;
   if(!SR) $("cmdState").textContent="This browser does not support voice commands.";
   fillVoices();
+  renderAIState();
   const hasFace=!!loadProfile();
   $("cFace").checked=c.face && hasFace;
   $("faceState").textContent = hasFace ? "Face saved on this phone. Useful when other people walk through the frame." : "Optional. Set up your face first with the button below.";
@@ -1024,6 +1029,116 @@ function renderAll(){
   else if(on==="tab-progress") renderProgress();
   else if(on==="tab-help") $("autoTours").checked=autoToursOn();
   else renderCoach();
+}
+
+/* ---------- AI coach (Claude) ----------
+   Two ways to reach Claude, both sending only workout numbers:
+   1. The Form check relay on our server (AI_RELAY). It holds the API key; users sign in with Atlas.
+   2. A user's own API key, kept on this phone and sent straight to Anthropic. */
+const AI_RELAY="";   /* set to the relay's address once it is deployed, for example "https://ai.example.com/feedback" */
+const aiKey=()=>ls.get("formcheck-aikey","");
+function aiMode(){ if(AI_RELAY && getAuth()) return "relay"; if(aiKey()) return "own"; return null; }
+async function askAI(kind,data,followUps=[]){
+  const mode=aiMode();
+  if(mode==="relay"){
+    const r=await fetch(AI_RELAY,{method:"POST", headers:{"Content-Type":"application/json", Authorization:getAuth().token}, body:JSON.stringify({kind,data,followUps})});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error(j.error||("The AI service answered "+r.status));
+    return j.text;
+  }
+  if(mode==="own"){
+    const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",
+      headers:{"content-type":"application/json","x-api-key":aiKey(),"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
+      body:JSON.stringify(requestBody(kind,data,followUps))});
+    const j=await r.json().catch(()=>({}));
+    if(r.status===401) throw new Error("Anthropic did not accept the API key. Check it in Profile.");
+    if(!r.ok) throw new Error((j.error&&j.error.message)||("Anthropic answered "+r.status));
+    return (j.content||[]).filter(c=>c.type==="text").map(c=>c.text).join("\n").trim();
+  }
+  throw new Error(AI_RELAY ? "Sign in with your Atlas account in Profile, or add your own Claude API key there." : "AI feedback is not set up yet. Add your own Claude API key in Profile.");
+}
+/* Turns Claude's plain text into safe HTML: headings, bullet lists and paragraphs. */
+function aiHTML(text){
+  const out=[]; let list=[];
+  const flush=()=>{ if(list.length){ out.push(`<ul>${list.map(x=>`<li>${x}</li>`).join("")}</ul>`); list=[]; } };
+  const inline=t=>esc(t).replace(/\*\*(.+?)\*\*/g,"<b>$1</b>");
+  for(const raw of String(text).split("\n")){
+    const line=raw.trim();
+    if(!line){ flush(); continue; }
+    const li=line.match(/^[-*•]\s+(.*)/) || line.match(/^\d+[.)]\s+(.*)/);
+    if(li){ list.push(inline(li[1])); continue; }
+    flush();
+    const h=line.match(/^#{1,4}\s*(.+)$/) || line.match(/^\*\*(.+?)\*\*:?$/) || line.match(/^(What went well|What to fix|Next session)\b.*$/i);
+    out.push(h ? `<h4>${inline(h[1]||h[0])}</h4>` : `<p>${inline(line)}</p>`);
+  }
+  flush();
+  return out.join("");
+}
+const pct=x=>x===null||x===undefined ? null : Math.round(x*100);
+/* What one finished workout looks like to Claude. Numbers only: no video, no name. */
+function sessionData(){
+  const c=state.coach||coach(), w=weights();
+  return {goal:GOALS[c.goal].label, experience:LEVELS[c.level], trains:PLACES[c.place], rangeSetting:c.range, workout:state.title,
+    minutes:Math.max(1,Math.round((Date.now()-state.startedAt)/60000)),
+    exercises:Object.keys(state.blocks).filter(k=>state.blocks[k].sets.length).map(k=>{
+      const b=state.blocks[k], tally=state.issues[k]||{};
+      return {name:EX[k].name, judgedAs:BWBASE[k]?EX[BWBASE[k]].name:EX[k].name, equipment:eqLabel(k), loadKg:w[k]??null, plannedSets:b.planned||b.sets.length,
+        sets:b.sets.map(s=>({reps:s.reps, target:s.target, techniquePct:pct(s.form), trackingConfidencePct:pct(s.conf), repsLeftReported:s.rir,
+          repDetail:s.log.slice(0,20).map(r=>({rep:r.n, score:r.score, faults:r.notes, seconds:r.dur, rangeReached:r.peak, view:r.view, leftRightGapDeg:r.asym}))})),
+        faultCounts:tally, notJudged:Object.keys(state.unseen[k]||{})};
+    })};
+}
+function historyData(){
+  const c=coach();
+  return {goal:GOALS[c.goal].label, experience:LEVELS[c.level], trains:PLACES[c.place],
+    sessions:hist().slice(0,40).map(e=>({date:e.date.slice(0,10), exercise:e.exercise, setsReps:e.sets, loadKg:e.weight??null, techniquePct:e.form??null, mainFault:e.issue||null, repsLeft:e.rir||null}))};
+}
+let aiThread=null;
+function resetAI(){
+  aiThread=null; $("aiOut").hidden=true; $("aiOut").innerHTML=""; $("aiAsk").hidden=true; $("aiQ").value="";
+  $("aiReview").hidden=false; $("aiReview").disabled=false; $("aiReview").textContent="Get AI feedback on this workout";
+}
+function aiError(box,e){ box.hidden=false; box.insertAdjacentHTML("beforeend",`<p class="err">${esc(e.message||String(e))}</p>`); }
+async function runReview(){
+  const btn=$("aiReview"), box=$("aiOut");
+  btn.disabled=true; btn.textContent="Asking the AI coach...";
+  try{
+    const data=sessionData(), text=await askAI("session",data);
+    aiThread={data, answers:[text], questions:[]};
+    box.innerHTML=aiHTML(text); box.hidden=false; btn.hidden=true; $("aiAsk").hidden=false;
+  }catch(e){ box.innerHTML=""; aiError(box,e); btn.disabled=false; btn.textContent="Try again"; }
+}
+async function runFollowUp(ev){
+  ev.preventDefault();
+  const q=$("aiQ").value.trim(); if(!q || !aiThread) return;
+  if(aiThread.questions.length>=4){ aiError($("aiOut"),new Error("That's the limit of follow-up questions for this workout.")); return; }
+  const btn=$("aiAskBtn"); btn.disabled=true; btn.textContent="Asking...";
+  const box=$("aiOut");
+  box.insertAdjacentHTML("beforeend",`<p class="aiq">You: ${esc(q)}</p>`);
+  try{
+    aiThread.questions.push(q);
+    const fu=aiThread.questions.map((qq,i)=>({answer:aiThread.answers[i], question:qq}));
+    const text=await askAI("session",aiThread.data,fu);
+    aiThread.answers.push(text);
+    box.insertAdjacentHTML("beforeend",aiHTML(text)); $("aiQ").value="";
+  }catch(e){ aiThread.questions.pop(); aiError(box,e); }
+  btn.disabled=false; btn.textContent="Ask";
+}
+async function runHistoryReview(){
+  const btn=$("aiHist"), box=$("aiHistOut");
+  btn.disabled=true; btn.textContent="Asking the AI coach...";
+  try{ const text=await askAI("history",historyData()); box.innerHTML=aiHTML(text); box.hidden=false; }
+  catch(e){ box.innerHTML=""; aiError(box,e); }
+  btn.disabled=false; btn.textContent="Review my recent training";
+}
+function renderAIState(){
+  const m=aiMode();
+  $("aiState").textContent = m==="relay" ? "Ready. Uses the Form check AI service with your Atlas account, up to 20 reviews a day."
+    : m==="own" ? "Ready. Uses your own Claude API key on this phone."
+    : AI_RELAY ? "Sign in with your Atlas account above to use it, or add your own API key below."
+    : "Not set up yet. The Form check AI service is coming; for now you can add your own Claude API key below.";
+  $("aiKey").value=""; $("aiKey").placeholder = aiKey() ? "Key saved. Type a new one to replace it." : "sk-ant-...";
+  $("aiKeyDel").hidden=!aiKey();
 }
 
 /* ---------- links, QR codes and shared workouts ---------- */
@@ -1151,7 +1266,7 @@ function showSummary(){
   showScreen("summary");
   $("replay").hidden=true;
   const keys=Object.keys(state.blocks).filter(k=>state.blocks[k].sets.length);
-  $("shareBtn").hidden=$("dataBtn").hidden=!keys.length;
+  $("shareBtn").hidden=$("dataBtn").hidden=$("aiBox").hidden=!keys.length;
   if(!keys.length){
     $("sumBody").innerHTML=`<div class="panel" style="margin-top:14px"><p style="margin:0">No reps were counted. Check that the body parts you are training are in view and the light is good, then try again.</p></div>`;
     return;
@@ -1223,6 +1338,8 @@ function showSummary(){
   state.shareText=`Form check, ${new Date().toLocaleDateString()}\n${state.title||"Workout"}: ${total} reps, technique ${overall===null?"-":overall+"%"}\n`+
     entries.map(e=>`${e.exercise}: ${e.sets.join(", ")} reps${e.weight?` at ${e.weight} kg`:""}, technique ${e.form===null?"-":e.form+"%"}`).join("\n");
   saveHistory(entries);
+  state.aiEntries=entries;
+  resetAI();
   autoTour("summary");
 }
 
@@ -1278,6 +1395,15 @@ $("progList").addEventListener("click", onProg);
 
 $("whoBtn").addEventListener("click", ()=>showTab("coach"));
 $("helpBtn").addEventListener("click", ()=>showTab("help"));
+$("aiReview").addEventListener("click", runReview);
+$("aiAsk").addEventListener("submit", runFollowUp);
+$("aiHist").addEventListener("click", runHistoryReview);
+$("aiKeySave").addEventListener("click", ()=>{
+  const k=$("aiKey").value.trim();
+  if(!/^sk-ant-[\w-]{20,}$/.test(k)){ toast("That doesn't look like a Claude API key. It starts with sk-ant-."); return; }
+  ls.set("formcheck-aikey",k); renderAIState(); toast("Key saved on this phone.");
+});
+$("aiKeyDel").addEventListener("click", ()=>{ localStorage.removeItem("formcheck-aikey"); renderAIState(); toast("Key removed from this phone."); });
 $("navBack").addEventListener("click", goBack);
 $("wHelp").addEventListener("click", ()=>runTour("workout"));
 $("autoTours").addEventListener("change", e=>ls.set("formcheck-autotours", e.target.checked));

@@ -12,6 +12,7 @@
 
 <section id="onboard" class="screen">
   <div class="wrap">
+    <img class="hero" src="img/gym.jpg" alt="A gym with squat racks and coloured weight plates">
     <h1>Set up your coach</h1>
     <p class="muted" style="margin-top:8px">Four answers and the coach sets your sets, reps, rest and how strict it is. You can change them any time.</p>
     <label class="field">Your first name<input id="oName" type="text" autocomplete="given-name"></label>
@@ -25,6 +26,7 @@
 
 <section id="login" class="screen">
   <div class="wrap">
+    <img class="hero" src="img/trainer.jpg" alt="A coach and a client going through a training plan">
     <h1>Sign in</h1>
     <p class="muted" style="margin-top:8px">Use your Atlas account. You type the email and password yourself, and the password goes only to the Atlas account server.</p>
     <label class="field">Email<input id="lEmail" type="email" autocomplete="username"></label>
@@ -88,6 +90,12 @@
         <div class="week" id="weekBars"></div>
       </div>
       <div id="histBody"></div>
+      <div class="panel aipanel" id="aiHistBox">
+        <h3>AI coach: review my recent training</h3>
+        <p class="muted small">Claude looks at your recent sessions and says what to focus on next. It gets your numbers, never video.</p>
+        <button class="btn wide" id="aiHist">Review my recent training</button>
+        <div class="aiout" id="aiHistOut" hidden aria-live="polite"></div>
+      </div>
       <button class="btn quiet wide" id="csvBtn">Download history as a spreadsheet file</button>
     </div>
 
@@ -132,6 +140,16 @@
         <label class="check"><input type="checkbox" id="cFace"><span>Count only when it sees my face<small id="faceState"></small></span></label>
         <button class="btn small" id="enrollBtn" style="margin-top:12px">Set up my face</button>
       </div>
+      <div class="panel" id="aiSetup">
+        <h3>AI coach</h3>
+        <p class="muted small">Written feedback from Claude after a workout, and a review of your recent training. It sends your numbers (reps, scores, faults, load, reps left), never video or your name.</p>
+        <p class="note" id="aiState" style="margin:0 0 10px"></p>
+        <details class="keybox"><summary>Use my own Claude API key on this phone</summary>
+          <p class="muted small">For people with their own Anthropic account. The key is kept only on this phone and sent only to Anthropic. Anyone who uses this phone can use it, and you pay for what it uses.</p>
+          <label class="field">API key<input id="aiKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-..."></label>
+          <div class="row"><button class="btn" id="aiKeySave">Save key</button><button class="btn quiet" id="aiKeyDel">Remove key</button></div>
+        </details>
+      </div>
       <div class="panel">
         <h3>Camera setup</h3>
         <p>Prop the phone about 2 metres away with your whole body in view. Side view reads depth and posture best. Face the camera for lateral raises, or to check knees and shoulder level. The coach detects the view and switches checks. Steep overhead angles don't work.</p>
@@ -139,6 +157,7 @@
       </div>
     </div>
     <div class="tab" id="tab-help">
+      <img class="hero" src="img/trainer.jpg" alt="A coach and a client going through a training plan" loading="lazy">
       <div class="secthead"><h1>Help</h1></div>
       <p class="muted intro">Short guides for every part of the app. Tap a topic to open it.</p>
       <div class="panel">
@@ -194,10 +213,14 @@
             <li><b>Stuck on "Look at the camera":</b> turn off the face check in Profile.</li>
             <li><b>Pose model won't load:</b> check your connection and reload. The model downloads the first time you train.</li>
           </ul></details>
+        <details><summary>AI coach feedback</summary>
+          <p>After a workout, tap Get AI feedback on the report. Claude reads the report's numbers and writes what went well, what to fix and what to change next time. You can ask follow-up questions. On Progress, it can review your recent training.</p>
+          <p>It needs either an Atlas sign-in (the Form check AI service, a limited number of reviews per day) or your own Claude API key, set in Profile. Claude can be wrong; it only knows what the camera measured.</p></details>
         <details><summary>Privacy</summary>
           <p>Video is analysed on your phone and never uploaded or saved. The replay keeps only the skeleton. History stays on this phone unless you download or share it.</p></details>
       </div>
       <p class="muted small" style="margin-top:14px">Form check is a training aid, not medical advice. Stop if anything hurts.</p>
+      <p class="muted small credits">Photos from Unsplash by Aiden Craver, Samuel Girven, Cathy Pham, Vitaly Gariev and Ahmed Zalabany.</p>
     </div>
   </div>
   <nav class="tabs" role="tablist" aria-label="Sections">
@@ -324,6 +347,16 @@
       <div class="ctrl"><button class="btn small quiet" id="closeReplay">Close replay</button></div>
       <p class="muted small" style="margin:10px 0 0">The replay shows the skeleton only. No video is kept.</p>
     </div>
+    <div class="panel aipanel" id="aiBox" hidden>
+      <h3>AI coach review</h3>
+      <p class="muted small">Claude reads this report and writes what went well, what to fix and what to do next time. It gets the numbers above, never video.</p>
+      <button class="btn wide" id="aiReview">Get AI feedback on this workout</button>
+      <div class="aiout" id="aiOut" hidden aria-live="polite"></div>
+      <form class="aiask" id="aiAsk" hidden>
+        <label class="field" style="margin:0">Ask a follow-up question<input id="aiQ" type="text" maxlength="500" placeholder="For example: how do I stop my knees caving in?"></label>
+        <button class="btn" id="aiAskBtn">Ask</button>
+      </form>
+    </div>
     <div class="stack" style="margin-top:16px">
       <button class="btn primary wide" id="againBtn">Done</button>
       <button class="btn quiet wide" id="sumProfile">Change my goal or coach settings</button>
@@ -333,6 +366,6 @@
   </div>
 </section>
 
-<script type="module" src="js/app.js?v=20261221c"></script>
+<script type="module" src="js/app.js?v=20261222b"></script>
 </body>
 </html>

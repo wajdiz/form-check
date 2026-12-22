@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/unit.test.mjs",
+    "test": "node --test tests/unit.test.mjs server/ai-relay/test/relay.test.mjs",
     "serve": "python3 -m http.server 8765",
     "test:e2e": "python3 tests/e2e.py"
   }
