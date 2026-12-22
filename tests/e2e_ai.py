@@ -1,6 +1,9 @@
 # Browser check of the photos and the AI coach, with Claude's API and the relay faked. Needs `npm run serve` running.
 import asyncio, json, os, tempfile
 from playwright.async_api import async_playwright
+import sys, os as _os
+sys.path.insert(0,_os.path.dirname(_os.path.abspath(__file__)))
+from browsers import launch, after_goto, NAME
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__))); TMP=tempfile.mkdtemp()
 SIM='''
 window.__pose=function(mode,depth){ // depth 0..1 ; mode side|front|frontAsym
@@ -23,8 +26,7 @@ window.__rep=async function(mode,depth,hold){
 ANSWER="What went well\n- Depth was full on every rep.\n\nWhat to fix\n- **Slow the way down.** Count two on the descent.\n\nNext session\n- Same load, aim for 12 reps."
 async def main():
     async with async_playwright() as p:
-        b=await p.chromium.launch(channel="chrome",args=["--use-fake-device-for-media-stream","--use-fake-ui-for-media-stream","--no-sandbox"])
-        ctx=await b.new_context(viewport={"width":390,"height":844},device_scale_factor=2,permissions=["camera"])
+        b,ctx=await launch(p)
         pg=await ctx.new_page(); errs=[]; sent=[]
         pg.on("pageerror",lambda e:errs.append("PAGEERR "+str(e)))
         bad_img=[]
@@ -40,7 +42,7 @@ async def main():
             await r.fulfill(status=200,content_type="application/json",headers={"access-control-allow-origin":"*"},
               body=json.dumps({"content":[{"type":"text","text":ANSWER}]} if "anthropic" in r.request.url else {"text":ANSWER}))
         await pg.route("https://api.anthropic.com/**",anthropic); await pg.route("https://relay.test/**",anthropic)
-        await pg.goto("http://localhost:8765/index.html"); await pg.wait_for_timeout(400)
+        await pg.goto("http://localhost:8765/index.html"); await after_goto(pg); await pg.wait_for_timeout(400)
         await pg.screenshot(path=TMP+"/onboard.png")
         await pg.fill("#oName","Wajdi"); await pg.uncheck("#oTour"); await pg.click("#oDone"); await pg.wait_for_timeout(500)
         await pg.screenshot(path=TMP+"/train.png")

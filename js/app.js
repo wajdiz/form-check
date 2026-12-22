@@ -3,10 +3,12 @@ import {smooth, metrics, normalize, track, pkeyOf, steadyOf, LIMB, progressOf, s
 import {requestBody} from "../server/ai-relay/prompt.js";
 
 const $ = id => document.getElementById(id);
-const MODEL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
-const VISION = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
-const FACE_LIB = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.esm.js";
-const FACE_MODELS = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model";
+/* Libraries and models are served from this site (vendor/, versions in vendor/VERSIONS.txt), so the app does not depend on outside servers. */
+const here=path=>new URL(path, location.href).href;
+const MODEL = here("vendor/models/pose_landmarker_lite.task");
+const VISION = here("vendor/tasks-vision");
+const FACE_LIB = here("vendor/face-api/face-api.esm.js");
+const FACE_MODELS = here("vendor/face-api/model");
 const HKEY = "formcheck-history-v2";
 
 const state = {ex:"squat", phase:"rest", work:null, reps:0, setScores:[], setEvents:[], frames:[], frameN:0,
@@ -16,13 +18,45 @@ let faceapi=null;
 
 /* ---------- storage, people, coach settings ---------- */
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+/* Saved data. If the browser refuses to save (some private modes, a full disk), values are kept in memory for this visit
+   and the person is told once that progress won't be kept. */
+const mem=new Map();
+let storageWarned=false;
 const ls={
-  get(k,d){ try{ const v=JSON.parse(localStorage.getItem(k)); return v===null||v===undefined?d:v; }catch(e){ return d; } },
-  set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} }
+  get(k,d){
+    if(mem.has(k)) return mem.get(k);
+    try{ const v=JSON.parse(localStorage.getItem(k)); return v===null||v===undefined?d:v; }catch(e){ return d; }
+  },
+  set(k,v){
+    try{ localStorage.setItem(k,JSON.stringify(v)); mem.delete(k); }
+    catch(e){
+      mem.set(k,v);
+      if(!storageWarned){ storageWarned=true; setTimeout(()=>typeof toast==="function" && toast("This browser isn't saving data, so your progress won't be kept after you close it. Private browsing often causes this.", true), 0); }
+    }
+  }
 };
+/* Saved values are checked when read, so damaged or edited data can't break the app. */
+const isObj=v=>v!==null && typeof v==="object" && !Array.isArray(v);
+const has=(o,k)=>typeof k==="string" && Object.prototype.hasOwnProperty.call(o,k);
+const num=(v,lo=-Infinity,hi=Infinity)=>{ const n=Number(v); return Number.isFinite(n) ? Math.min(hi,Math.max(lo,n)) : null; };
+const str=(v,max=200)=>typeof v==="string" ? v.slice(0,max) : null;
+const isExKey=k=>has(EX,k);
+function cleanEntry(e){
+  if(!isObj(e)) return null;
+  const t=Date.parse(e.date); if(!Number.isFinite(t)) return null;
+  const exercise=str(e.exercise,80); if(!exercise) return null;
+  const sets=Array.isArray(e.sets) ? e.sets.map(x=>num(x,0,999)).filter(x=>x!==null).slice(0,30) : null;
+  return {date:new Date(t).toISOString(), key:isExKey(e.key)?e.key:null, exercise,
+    reps:num(e.reps,0,99999)??(sets?sets.reduce((a,b)=>a+b,0):0), sets:sets&&sets.length?sets:null,
+    best:num(e.best,0,999), target:num(e.target,0,999), planned:num(e.planned,0,30),
+    form:num(e.form,0,100), weight:num(e.weight,0,2000), issue:str(e.issue,120),
+    rir:Array.isArray(e.rir) ? e.rir.map(x=>x===null?null:num(x,0,4)).slice(0,30) : null};
+}
+function cleanHistory(h){ return Array.isArray(h) ? h.map(cleanEntry).filter(Boolean).slice(0,400) : []; }
 function people(){
   let p=ls.get("formcheck-people",null);
-  if(!Array.isArray(p)||!p.length){ p=[{id:"local",name:"Me"}]; ls.set("formcheck-people",p); }
+  p=Array.isArray(p) ? p.filter(x=>isObj(x) && str(x.id,60) && str(x.name,60)).map(x=>({id:x.id.slice(0,60), name:x.name.slice(0,60)})) : [];
+  if(!p.length){ p=[{id:"local",name:"Me"}]; ls.set("formcheck-people",p); }
   return p;
 }
 function pid(){
@@ -32,17 +66,29 @@ function pid(){
 }
 function personName(){ return state.user ? state.user.name : people().find(x=>x.id===pid()).name; }
 const DEFAULTS={goal:"general", level:"beginner", place:"gym", style:"encouraging", voice:true, count:true, tempo:true, range:"full", autoRest:true, face:false, three:false, commands:false, onboarded:false};
-function coach(){ return {...DEFAULTS, ...ls.get("formcheck-coach-"+pid(),{})}; }
+const CHOICES={goal:()=>Object.keys(GOALS), level:()=>Object.keys(LEVELS), place:()=>Object.keys(PLACES), style:()=>["encouraging","direct","quiet"], range:()=>["full","own","comfort"]};
+function coach(){
+  const saved=ls.get("formcheck-coach-"+pid(),{}), c={...DEFAULTS};
+  if(isObj(saved)) for(const k of Object.keys(DEFAULTS)){
+    const v=saved[k];
+    if(CHOICES[k] ? CHOICES[k]().includes(v) : typeof v===typeof DEFAULTS[k]) c[k]=v;
+  }
+  return c;
+}
 function setCoach(patch){ ls.set("formcheck-coach-"+pid(), {...coach(), ...patch}); }
 function histOf(id,isUser){
   const h=ls.get(HKEY+"-"+id,null);
-  if(h!==null) return h;
-  return (isUser || id==="local") ? ls.get(HKEY,[]) : [];
+  if(h!==null) return cleanHistory(h);
+  return (isUser || id==="local") ? cleanHistory(ls.get(HKEY,[])) : [];
 }
 function hist(){ return histOf(pid(), !!state.user); }
 function saveHistory(entries){ ls.set(HKEY+"-"+pid(), [...entries, ...hist()].slice(0,400)); }
-function weights(){ return ls.get("formcheck-w-"+pid(),{}); }
-function myProgram(){ return ls.get("formcheck-myprog-"+pid(),[]).filter(k=>EX[k]); }
+function weights(){
+  const w=ls.get("formcheck-w-"+pid(),{}), out={};
+  if(isObj(w)) for(const k of Object.keys(w)){ const v=num(w[k],0,2000); if(isExKey(k) && v) out[k]=v; }
+  return out;
+}
+function myProgram(){ const m=ls.get("formcheck-myprog-"+pid(),[]); return Array.isArray(m) ? m.filter(isExKey).slice(0,30) : []; }
 function setMyProgram(a){ ls.set("formcheck-myprog-"+pid(),a); }
 
 function dose(){
@@ -102,7 +148,7 @@ function draw(pn,bad){
 
 /* ---------- coach voice and cues ---------- */
 function setCue(text,kind){ const el=$("cue"); el.textContent=text; el.className="cue "+(kind||""); }
-let voiceObj=null, coachN=0;
+let voiceObj=null;
 const rnd=a=>a[Math.floor(Math.random()*a.length)];
 function voiceList(){
   if(!("speechSynthesis" in window)) return [];
@@ -309,8 +355,13 @@ function pauseWorkout(){
   if(state.fileUrl) $("video").pause();
   releaseWake();
 }
-function resumeWorkout(){
+async function resumeWorkout(){
   if(!state.paused) return;
+  if(state.cameraLost){
+    $("pauseInfo").textContent="Reconnecting the camera...";
+    try{ await openCamera(); state.cameraLost=false; }
+    catch(e){ $("pauseInfo").textContent=e.message+" Your workout is kept: tap Resume to try again, or Finish workout."; return; }
+  }
   const gap=Date.now()-state.pausedAt;
   state.paused=false; $("pauseBox").hidden=true;
   state.startedAt+=gap; state.startAt+=gap; state.faceAt+=gap;
@@ -438,49 +489,137 @@ function startListening(){
 function stopListening(){ const r=rec; rec=null; if(r) try{ r.abort(); }catch(e){} }
 
 /* ---------- model and camera ---------- */
+const withTimeout=(p,ms,msg)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Error(msg)),ms))]);
+/* Downloads a file with progress. Gives up only when no data arrives for 20 seconds, so slow connections still work
+   but a dead one fails quickly. */
+async function download(url, onProgress){
+  const ctl=new AbortController();
+  let timer;
+  const stall=()=>{ clearTimeout(timer); timer=setTimeout(()=>ctl.abort(), 20000); };
+  stall();
+  try{
+    const res=await fetch(url,{signal:ctl.signal});
+    if(!res.ok) throw new Error("download failed ("+res.status+")");
+    const total=Number(res.headers.get("content-length"))||0;
+    if(!res.body || !res.body.getReader){ const b=new Uint8Array(await res.arrayBuffer()); onProgress(b.length,b.length); return b; }
+    const reader=res.body.getReader(), parts=[]; let got=0;
+    for(;;){
+      const {done,value}=await reader.read();
+      if(done) break;
+      parts.push(value); got+=value.length; stall(); onProgress(got,total);
+    }
+    const out=new Uint8Array(got); let o=0; for(const p of parts){ out.set(p,o); o+=p.length; }
+    return out;
+  }catch(e){
+    throw new Error(e && e.name==="AbortError" ? "The download stopped. Check your connection." : (e&&e.message)||String(e));
+  }finally{ clearTimeout(timer); }
+}
 async function loadModel(){
   if(state.landmarker) return;
-  const {PoseLandmarker, FilesetResolver} = await import(VISION+"/+esm");
-  const fileset = await FilesetResolver.forVisionTasks(VISION+"/wasm");
-  const opts = delegate => ({
-    baseOptions:{modelAssetPath:MODEL, delegate},
-    runningMode:"VIDEO", numPoses:1,
-    minPoseDetectionConfidence:0.7, minPosePresenceConfidence:0.7, minTrackingConfidence:0.5
-  });
-  try{ state.landmarker = await PoseLandmarker.createFromOptions(fileset, opts("GPU")); }
-  catch(e){ state.landmarker = await PoseLandmarker.createFromOptions(fileset, opts("CPU")); }
+  let last;
+  for(let attempt=0; attempt<2; attempt++){
+    try{
+      const {PoseLandmarker, FilesetResolver} = await withTimeout(import(VISION+"/vision_bundle.mjs"), 30000, "The pose library didn't download.");
+      const fileset = await FilesetResolver.forVisionTasks(VISION+"/wasm");
+      /* The engine and the model are about 15 MB together. After the first time they come from the phone. */
+      const sizes=[0,0], got=[0,0];
+      const show=()=>{ const t=sizes[0]+sizes[1], g=got[0]+got[1]; if(t) $("loading").textContent=`${attempt?"Retrying":"Loading"} the coach ${Math.min(99,Math.round(g/t*100))}%`; };
+      const [, model]=await Promise.all([
+        fileset.wasmBinaryPath ? download(fileset.wasmBinaryPath,(g,t)=>{ got[0]=g; sizes[0]=t||9.4e6; show(); }) : null,
+        download(MODEL,(g,t)=>{ got[1]=g; sizes[1]=t||5.8e6; show(); })
+      ]);
+      $("loading").textContent="Starting the coach";
+      const opts = delegate => ({
+        baseOptions:{modelAssetBuffer:model, delegate},
+        runningMode:"VIDEO", numPoses:1,
+        minPoseDetectionConfidence:0.7, minPosePresenceConfidence:0.7, minTrackingConfidence:0.5
+      });
+      try{ state.landmarker = await withTimeout(PoseLandmarker.createFromOptions(fileset, opts("GPU")), 30000, "The pose model didn't start."); }
+      catch(e){ state.landmarker = await withTimeout(PoseLandmarker.createFromOptions(fileset, opts("CPU")), 30000, "The pose model didn't start."); }
+      return;
+    }catch(e){ last=e; }
+  }
+  throw last;
 }
 function stopStream(){
   if(state.stream){ state.stream.getTracks().forEach(t=>t.stop()); state.stream=null; }
   if(state.fileUrl){ const v=$("video"); v.pause(); v.removeAttribute("src"); v.load(); URL.revokeObjectURL(state.fileUrl); state.fileUrl=null; }
 }
+/* Says in plain words why the camera did not start. */
+function cameraError(e){
+  const n=e && e.name;
+  if(n==="NotAllowedError" || n==="SecurityError") return "Camera access is blocked. Allow the camera for this site in your browser settings, then try again.";
+  if(n==="NotFoundError" || n==="OverconstrainedError") return "No camera was found on this device.";
+  if(n==="NotReadableError" || n==="AbortError") return "The camera is busy. Close other apps or tabs that use it, then try again.";
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return "This browser can't use the camera. Open the site in Safari or Chrome.";
+  return "The camera didn't start. "+((e&&e.message)||"Try again, or restart the browser.");
+}
+/* Waits until the video actually shows frames, so a stalled camera gives an error instead of hanging.
+   If the browser blocks playback (iPhone Low Power Mode does this), it asks for a tap, which always allows it. */
+const NOPIC="The camera started but sent no picture. Close other apps that use the camera and try again.";
+async function videoReady(video){
+  video.muted=true; video.playsInline=true; video.setAttribute("playsinline","");
+  try{ await withTimeout(video.play(), 10000, NOPIC); }
+  catch(e){
+    if(!e || e.name!=="NotAllowedError") throw e;
+    await new Promise((ok,no)=>{
+      const b=$("tapStart"); b.hidden=false; $("loading").hidden=true; b.focus();
+      b.onclick=()=>{ b.hidden=true; $("loading").hidden=false; withTimeout(video.play(),10000,NOPIC).then(ok,no); };
+    });
+  }
+  if(video.readyState<1) await withTimeout(new Promise(r=>video.addEventListener("loadedmetadata",r,{once:true})), 10000, NOPIC);
+  if(!video.videoWidth) throw new Error(NOPIC);
+}
+function fitOverlay(){
+  const v=$("video"), cv=$("overlay");
+  if(v.videoWidth && (cv.width!==v.videoWidth || cv.height!==v.videoHeight)){ cv.width=v.videoWidth; cv.height=v.videoHeight; }
+}
 async function openCamera(){
   stopStream();
-  const video0=$("video");
+  const video=$("video");
   if(state.file){
     /* Recorded video: play the file through the same analysis as the live camera. */
-    video0.srcObject=null; video0.src=state.fileUrl=URL.createObjectURL(state.file);
-    video0.onended=()=>{ if(state.running) stopWorkout(); };
-    await video0.play();
-    const cv0=$("overlay"); cv0.width=video0.videoWidth; cv0.height=video0.videoHeight;
+    video.srcObject=null; video.src=state.fileUrl=URL.createObjectURL(state.file);
+    video.onended=()=>{ if(state.running) stopWorkout(); };
+    try{ await videoReady(video); }
+    catch(e){ throw new Error("This video can't be played here. Try an MP4 or MOV file recorded on a phone."); }
+    fitOverlay();
     $("stage").classList.remove("mirror"); $("stage").classList.add("fit");
     return;
   }
-  video0.onended=null;
-  state.stream = await navigator.mediaDevices.getUserMedia({
-    video:{facingMode:state.facing, width:{ideal:1280}, height:{ideal:720}}, audio:false
-  });
-  const video=$("video");
+  video.onended=null;
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error(cameraError(null));
+  /* Ask for HD first, then anything that works. */
+  const tries=[{facingMode:state.facing, width:{ideal:1280}, height:{ideal:720}}, {facingMode:state.facing}, true];
+  let err;
+  for(const v of tries){
+    try{ state.stream=await navigator.mediaDevices.getUserMedia({video:v, audio:false}); break; }
+    catch(e){ err=e; if(e && (e.name==="NotAllowedError" || e.name==="SecurityError")) break; }
+  }
+  if(!state.stream) throw new Error(cameraError(err));
+  for(const t of state.stream.getVideoTracks()) t.addEventListener("ended", cameraLost);
   video.srcObject=state.stream;
-  await video.play();
-  const cv=$("overlay");
-  cv.width=video.videoWidth; cv.height=video.videoHeight;
+  try{ await videoReady(video); }
+  catch(e){ stopStream(); throw new Error(e && e.name && e.name!=="Error" ? cameraError(e) : e.message); }
+  fitOverlay();
   $("stage").classList.toggle("mirror", state.facing==="user");
+}
+/* The camera stopped mid-workout, for example a phone call or another app took it. */
+function cameraLost(){
+  if(!state.running || state.file) return;
+  state.cameraLost=true;
+  pauseWorkout();
+  $("pauseInfo").textContent="The camera stopped, maybe because another app is using it. Your workout is kept. Tap Resume to reconnect.";
 }
 function loop(){
   if(!state.running) return;
   const video=$("video");
   state.tick++;
+  if(state.tick%30===0){
+    fitOverlay();
+    /* Not every browser reports a lost camera with an event, so check its state too. */
+    if(state.stream && !state.paused && state.stream.getVideoTracks().some(t=>t.readyState==="ended")) cameraLost();
+  }
   if(state.faceOn && state.tick%15===0) checkFace();
   if(!state.paused && !tour.on && video.readyState>=2){
     try{ onResults(state.landmarker.detectForVideo(video, performance.now())); }
@@ -492,30 +631,45 @@ async function requestWake(){ try{ state.wake=await navigator.wakeLock.request("
 function releaseWake(){ try{ state.wake&&state.wake.release(); }catch(e){} state.wake=null; }
 
 async function startSession(plan,title,opt={}){
+  if(state.starting || state.running) return;
+  state.starting=true;
+  try{ await startSessionInner(plan,title,opt); }
+  finally{ state.starting=false; }
+}
+/* True when the person backed out while the workout was still loading. */
+const cancelled=tok=>tok!==state.loadToken;
+async function startSessionInner(plan,title,opt){
   unlockVoice();
+  const tok=state.loadToken=(state.loadToken||0)+1;
+  state.cameraLost=false;
   state.coach=coach(); state.dose=dose(); state.voice=state.coach.voice;
   state.file=opt.file||null; state.auto=!!opt.auto; state.autoBuf=[]; state.autoT0=0; state.w3=null;
   if(state.file){ state.coach={...state.coach, autoRest:false, face:false}; state.voice=false; }
   $("stage").classList.toggle("fit", !!state.file); $("fitBtn").textContent=state.file?"Fill screen":"Full view";
   $("switchCam").hidden=!!state.file;
   state.plan=plan.map(s=>({...s})); state.step=0; state.setIdx=0; state.title=title; state.ex=plan[0].ex;
-  state.blocks={}; state.issues={}; state.unseen={}; state.lastSet=null; state.cal=ls.get("formcheck-cal-"+pid(),{}); state.frames=[]; state.sm=null; state.frameN=0; state.resting=false; state.paused=false; $("pauseBox").hidden=true;
+  state.blocks={}; state.issues={}; state.unseen={}; state.lastSet=null; state.cal=(c=>{ const o={}; if(isObj(c)) for(const k of Object.keys(c)){ const v=num(c[k],0,1.1); if(isExKey(k) && v) o[k]=v; } return o; })(ls.get("formcheck-cal-"+pid(),{})); state.frames=[]; state.sm=null; state.frameN=0; state.resting=false; state.paused=false; $("pauseBox").hidden=true;
   state.faceAt=0; state.startAt=performance.now(); state.startedAt=Date.now();
   state.profile=loadProfile(); state.faceOn=!!(state.coach.face && state.profile);
   $("active").classList.remove("enroll","bare"); $("panelToggle").textContent="Hide";
   $("rest").hidden=true; $("refBox").hidden=true; $("refBtn").textContent="Show position";
   $("voiceBtn").textContent=state.voice?"Voice on":"Voice off";
-  $("loading").textContent="Loading pose model"; $("loading").hidden=false;
+  $("loading").textContent="Loading pose model"; $("loading").hidden=false; $("tapStart").hidden=true;
   showScreen("active");
   resetSet(); setCue("","");
+  ensureGuard();
   try{ await loadModel(); }
-  catch(e){ showScreen("app"); toast("The pose model could not load. Check your connection and try again. Detail: "+((e&&e.message)||String(e)), true); return; }
+  catch(e){ if(cancelled(tok)) return; showScreen("app"); toast("The pose model could not load. Check your connection and try again. ("+((e&&e.message)||String(e))+")", true); return; }
+  if(cancelled(tok)) return;
   if(state.faceOn){
     try{ await loadFace(); }
     catch(e){ state.faceOn=false; }
   }
+  if(cancelled(tok)) return;
+  $("loading").textContent="Starting the camera";
   try{ await openCamera(); }
-  catch(e){ stopStream(); showScreen("app"); toast("Camera access was blocked. Allow the camera for this site in your browser settings, then try again.", true); return; }
+  catch(e){ stopStream(); if(cancelled(tok)) return; showScreen("app"); toast(e.message||cameraError(e), true); return; }
+  if(cancelled(tok)){ stopStream(); return; }
   $("loading").hidden=true;
   state.running=true;
   ensureGuard();
@@ -546,7 +700,7 @@ function stopWorkout(){
 /* ---------- accounts (Atlas account server) ---------- */
 const API_BASE="https://atlas-api.wajdizaghouani.com";
 const PROFILE_COL="formcheck_profiles";
-function getAuth(){ return ls.get("formcheck-auth",null); }
+function getAuth(){ const a=ls.get("formcheck-auth",null); return isObj(a) && str(a.token,4000) && isObj(a.user) && str(a.user.id,60) ? {token:a.token, user:{id:a.user.id, email:str(a.user.email)||"", name:str(a.user.name,60)||str(a.user.email)||"Me"}} : null; }
 async function pbFetch(path, opt={}){
   const a=getAuth();
   const r=await fetch(API_BASE+path, {...opt, headers:{"Content-Type":"application/json", ...(a?{Authorization:a.token}:{}), ...(opt.headers||{})}});
@@ -608,6 +762,11 @@ function faceKey(){ return "formcheck-face-"+pid(); }
 async function loadFace(){
   if(faceapi) return;
   const lib = await import(FACE_LIB);
+  /* Use graphics acceleration when the phone has it, otherwise plain JavaScript. The library's other fallback
+     would download extra files from another server, which the app doesn't allow and which fails offline. */
+  for(const be of ["webgl","cpu"]){
+    try{ if(await lib.tf.setBackend(be)){ await lib.tf.ready(); break; } }catch(e){}
+  }
   await Promise.all([
     lib.nets.tinyFaceDetector.loadFromUri(FACE_MODELS),
     lib.nets.faceLandmark68Net.loadFromUri(FACE_MODELS),
@@ -617,7 +776,7 @@ async function loadFace(){
 }
 function loadProfile(){
   const p=ls.get(faceKey(),null);
-  return Array.isArray(p) ? Float32Array.from(p) : null;
+  return Array.isArray(p) && p.length===128 && p.every(Number.isFinite) ? Float32Array.from(p) : null;
 }
 async function detectFace(){
   return faceapi.detectSingleFace($("video"), new faceapi.TinyFaceDetectorOptions({inputSize:416, scoreThreshold:0.3}))
@@ -682,7 +841,14 @@ function showScreen(id){
 const TABNAME={train:"Train", programs:"Programs", progress:"Progress", coach:"Profile", help:"Help"};
 const nav={tab:"train", stack:[], guard:false};
 /* One extra history entry is kept so the phone's back gesture lands in the app, which then goes back one step itself. */
-function ensureGuard(){ if(!nav.guard){ history.pushState({fc:1},""); nav.guard=true; } }
+/* Browsers skip history entries added without a tap when the person presses back, so the entry is only added during a tap. */
+function ensureGuard(){
+  if(nav.guard) return;
+  const ua=navigator.userActivation;
+  if(ua && !ua.isActive) return;
+  history.pushState({fc:1},""); nav.guard=true;
+}
+for(const ev of ["pointerdown","pointerup","keydown","click"]) document.addEventListener(ev, ()=>ensureGuard(), {capture:true, passive:true});
 function showTab(name,opt={}){
   if(!opt.back && nav.tab!==name){ nav.stack.push(nav.tab); if(nav.stack.length>20) nav.stack.shift(); }
   nav.tab=name;
@@ -704,6 +870,7 @@ function goBack(){
   if(!$("sheetBack").hidden){ keepWeight(); closeSheet(); return true; }
   const scr=document.querySelector(".screen.active").id;
   if(scr==="active"){
+    if(!state.running && !$("active").classList.contains("enroll")){ state.loadToken++; $("tapStart").hidden=true; stopStream(); showScreen("app"); toast("Workout cancelled."); return true; }
     if(state.running && !state.paused){ pauseWorkout(); toast("Workout paused. Tap Resume, or Finish workout to see your report.", true); }
     return true;
   }
@@ -774,9 +941,9 @@ const TOURS={
   ]
 };
 const tour={on:false, name:"", steps:[], i:0, el:null};
-function toursSeen(){ return ls.get("formcheck-tours",{}); }
+function toursSeen(){ const t=ls.get("formcheck-tours",{}); return isObj(t) ? t : {}; }
 function markSeen(...names){ const t=toursSeen(); for(const n of names) t[n]=true; ls.set("formcheck-tours",t); }
-function autoToursOn(){ return ls.get("formcheck-autotours",true); }
+function autoToursOn(){ return ls.get("formcheck-autotours",true)!==false; }
 function autoTour(name){
   if(!TOURS[name] || tour.on || !autoToursOn() || toursSeen()[name]) return;
   if(name!=="welcome" && name!=="workout" && name!=="summary" && !toursSeen().welcome) return;
@@ -982,7 +1149,7 @@ function renderProgress(){
     const rows=byEx[name].slice(0,6).map(e=>{
       const d=new Date(e.date).toLocaleDateString(undefined,{day:"numeric",month:"short"});
       const f=e.form===null||e.form===undefined?0:e.form;
-      return `<tr><td>${d}</td><td>${Array.isArray(e.sets)?e.sets.join(", "):e.reps}</td><td>${e.weight??"-"}</td>
+      return `<tr><td>${d}</td><td>${esc(Array.isArray(e.sets)?e.sets.map(Number).join(", "):Number(e.reps)||0)}</td><td>${e.weight==null?"-":esc(Number(e.weight))}</td>
         <td><div class="bar" aria-label="Form ${f} percent"><span style="width:${f}%"></span></div></td><td>${f}%</td></tr>`;
     }).join("");
     return `<div class="panel"><h3>${esc(name)}${best?`<span class="pb">Best set ${best}</span>`:""}</h3><table><tr><th>Date</th><th>Reps</th><th>kg</th><th>Form</th><th></th></tr>${rows}</table></div>`;
@@ -1016,7 +1183,7 @@ function renderCoach(){
   }
 }
 function renderWho(){
-  const n=personName(), c=coach();
+  const n=personName();
   $("whoAv").textContent=(n==="Me"?"?":n).trim().charAt(0).toUpperCase();
   $("whoName").textContent = n==="Me" ? "Your profile" : n;
   $("whoSub").textContent = state.user ? "Signed in" : "Profile";
@@ -1027,16 +1194,82 @@ function renderAll(){
   if(on==="tab-train") renderTrain();
   else if(on==="tab-programs") renderPrograms();
   else if(on==="tab-progress") renderProgress();
-  else if(on==="tab-help") $("autoTours").checked=autoToursOn();
+  else if(on==="tab-help"){ $("autoTours").checked=autoToursOn(); renderErrCount(); }
   else renderCoach();
+}
+
+/* ---------- error log, backup and restore ---------- */
+const APP_VERSION="2026.12.22";
+/* Unexpected errors are kept on the phone (no personal data) so a person can send a report. */
+function logError(kind, msg, stack){
+  const list=ls.get("formcheck-errors",[]), log=Array.isArray(list)?list:[];
+  log.unshift({time:new Date().toISOString(), kind, message:String(msg||"").slice(0,300), stack:String(stack||"").split("\n").slice(0,6).join("\n").slice(0,800),
+    screen:(document.querySelector(".screen.active")||{}).id||"", tab:nav.tab});
+  ls.set("formcheck-errors", log.slice(0,30));
+  const now=Date.now();
+  if(now-(logError.last||0)>60000){
+    logError.last=now;
+    toast("Something went wrong, but the app is still running. If it keeps happening, send the report from Help, Report a problem.", true);
+  }
+}
+addEventListener("error", e=>{ if(e.error || e.message) logError("error", e.message, e.error&&e.error.stack); });
+addEventListener("unhandledrejection", e=>{ const r=e.reason; logError("promise", r&&r.message||r, r&&r.stack); });
+function errorReport(){
+  const log=ls.get("formcheck-errors",[]);
+  return JSON.stringify({app:"Form check", version:APP_VERSION, browser:navigator.userAgent, screen:`${innerWidth}x${innerHeight}`, when:new Date().toISOString(), errors:Array.isArray(log)?log:[]}, null, 2);
+}
+function renderErrCount(){
+  const n=(ls.get("formcheck-errors",[])||[]).length;
+  $("errCount").textContent = n ? `${n} problem${n===1?"":"s"} noted on this phone.` : "No problems noted on this phone.";
+}
+/* Backups: every saved value except sign-in and API keys. */
+const SECRET=/^formcheck-(auth|aikey)$/;
+function backupKeys(){ const out=[]; for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k && k.startsWith("formcheck-") && !SECRET.test(k) && k!=="formcheck-errors") out.push(k); } return out; }
+function downloadFile(name, text, type){
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([text],{type})); a.download=name; document.body.append(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+}
+function makeBackup(){
+  const data={}; for(const k of backupKeys()){ try{ data[k]=JSON.parse(localStorage.getItem(k)); }catch(e){} }
+  downloadFile(`form-check-backup-${new Date().toISOString().slice(0,10)}.json`, JSON.stringify({app:"Form check backup", version:APP_VERSION, created:new Date().toISOString(), data}), "application/json");
+}
+let pendingRestore=null;
+async function readBackup(file){
+  if(!file) return;
+  if(file.size>20e6){ toast("That file is too large to be a Form check backup."); return; }
+  let j;
+  try{ j=JSON.parse(await file.text()); }catch(e){ toast("That file isn't a Form check backup."); return; }
+  if(!isObj(j) || j.app!=="Form check backup" || !isObj(j.data)){ toast("That file isn't a Form check backup."); return; }
+  const keys=Object.keys(j.data).filter(k=>/^formcheck-[\w.-]{1,80}$/.test(k) && !SECRET.test(k) && k!=="formcheck-errors");
+  if(!keys.length){ toast("That backup is empty."); return; }
+  pendingRestore={keys, data:j.data};
+  const when=Date.parse(j.created) ? new Date(j.created).toLocaleDateString(undefined,{day:"numeric",month:"long",year:"numeric"}) : "an unknown date";
+  $("restoreText").textContent=`This backup is from ${when}. Restoring replaces the profiles, workouts and settings on this phone with the ones in the backup.`;
+  $("restoreAsk").hidden=false; $("restoreYes").focus();
+}
+function applyRestore(){
+  if(!pendingRestore) return;
+  for(const k of backupKeys()) localStorage.removeItem(k);
+  for(const k of pendingRestore.keys) ls.set(k, pendingRestore.data[k]);
+  pendingRestore=null; $("restoreAsk").hidden=true;
+  toast("Backup restored."); enterApp();
+}
+function wipeAll(){
+  const keys=[]; for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k && k.startsWith("formcheck-")) keys.push(k); }
+  for(const k of keys) localStorage.removeItem(k);
+  mem.clear(); state.user=null; state.me=null; state.profile=null;
+  $("wipeAsk").hidden=true; nav.stack=[]; nav.tab="train";
+  document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on", t.id==="tab-train"));
+  enterApp(); toast("All data on this phone was deleted.");
 }
 
 /* ---------- AI coach (Claude) ----------
    Two ways to reach Claude, both sending only workout numbers:
    1. The Form check relay on our server (AI_RELAY). It holds the API key; users sign in with Atlas.
    2. A user's own API key, kept on this phone and sent straight to Anthropic. */
-const AI_RELAY="";   /* set to the relay's address once it is deployed, for example "https://ai.example.com/feedback" */
-const aiKey=()=>ls.get("formcheck-aikey","");
+const AI_RELAY="";   /* set to the relay's address once it is deployed, for example "https://ai.example.com/feedback", and add it to connect-src in index.html */
+const aiKey=()=>str(ls.get("formcheck-aikey",""),300)||"";
 function aiMode(){ if(AI_RELAY && getAuth()) return "relay"; if(aiKey()) return "own"; return null; }
 async function askAI(kind,data,followUps=[]){
   const mode=aiMode();
@@ -1147,20 +1380,24 @@ function planLink(keys,name){
   const d=dose();
   return `${BASE_URL}?plan=${keys.join(".")}&s=${d.sets}&r=${d.reps}&t=${d.rest}&n=${encodeURIComponent(name)}`;
 }
+function loadScript(src){
+  if(document.querySelector(`script[src="${src}"]`)) return Promise.resolve();
+  return new Promise((ok,fail)=>{ const el=document.createElement("script"); el.src=src; el.onload=ok; el.onerror=()=>{ el.remove(); fail(new Error("Could not load "+src)); }; document.head.append(el); });
+}
 async function showQR(title,help,url){
   $("qrTitle").textContent=title; $("qrHelp").textContent=help; $("qrUrl").textContent=url;
   $("qrBox").innerHTML=""; $("qrCopy").textContent="Copy link"; $("qrBack").hidden=false;
   try{
-    const lib=await import("https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/+esm");
-    const qr=(lib.default||lib)(0,"M"); qr.addData(url); qr.make();
+    await loadScript(here("vendor/qrcode.js"));
+    const qr=window.qrcode(0,"M"); qr.addData(url); qr.make();
     $("qrBox").innerHTML=qr.createSvgTag({cellSize:6, margin:2, scalable:true});
   }catch(e){ $("qrBox").innerHTML=`<p class="muted small">The QR code could not load. The link still works.</p>`; }
 }
 /* A link can open one exercise (?ex=key) or carry a whole workout (?plan=a.b.c&s=3&r=10&t=60&n=Name). */
 function readLink(){
   const q=new URLSearchParams(location.search);
-  const ex=q.get("ex"); if(ex && EX[ex]) state.linkEx=ex;
-  const keys=(q.get("plan")||"").split(".").filter(k=>EX[k]).slice(0,12);
+  const ex=q.get("ex"); if(isExKey(ex)) state.linkEx=ex;
+  const keys=(q.get("plan")||"").split(".").filter(isExKey).slice(0,12);
   if(keys.length){
     const num=(k,d,lo,hi)=>{ const v=parseInt(q.get(k),10); return Number.isFinite(v) ? Math.min(hi,Math.max(lo,v)) : d; };
     const d=dose();
@@ -1395,6 +1632,20 @@ $("progList").addEventListener("click", onProg);
 
 $("whoBtn").addEventListener("click", ()=>showTab("coach"));
 $("helpBtn").addEventListener("click", ()=>showTab("help"));
+$("backupBtn").addEventListener("click", makeBackup);
+$("restoreBtn").addEventListener("click", ()=>{ $("restoreFile").value=""; $("restoreFile").click(); });
+$("restoreFile").addEventListener("change", e=>readBackup(e.target.files && e.target.files[0]));
+$("restoreYes").addEventListener("click", applyRestore);
+$("restoreNo").addEventListener("click", ()=>{ pendingRestore=null; $("restoreAsk").hidden=true; });
+$("wipeBtn").addEventListener("click", ()=>{ $("wipeAsk").hidden=false; $("wipeNo").focus(); });
+$("wipeNo").addEventListener("click", ()=>{ $("wipeAsk").hidden=true; });
+$("wipeYes").addEventListener("click", wipeAll);
+$("errCopy").addEventListener("click", async ()=>{
+  const r=errorReport();
+  try{ await navigator.clipboard.writeText(r); toast("Report copied. Paste it into an email or message."); }
+  catch(e){ downloadFile("form-check-report.json", r, "application/json"); }
+});
+$("errClear").addEventListener("click", ()=>{ ls.set("formcheck-errors",[]); renderErrCount(); });
 $("aiReview").addEventListener("click", runReview);
 $("aiAsk").addEventListener("submit", runFollowUp);
 $("aiHist").addEventListener("click", runHistoryReview);
@@ -1445,7 +1696,12 @@ $("exSelect").addEventListener("change", e=>changeExercise(e.target.value));
 $("switchCam").addEventListener("click", async ()=>{
   state.facing = state.facing==="user" ? "environment" : "user";
   state.sm=null;
-  try{ await openCamera(); }catch(e){ setCue("Could not switch camera.","warn"); }
+  try{ await openCamera(); }
+  catch(e){
+    state.facing = state.facing==="user" ? "environment" : "user";
+    setCue("This device has no other camera, or it's busy.","warn");
+    try{ await openCamera(); }catch(e2){ cameraLost(); }
+  }
 });
 $("voiceBtn").addEventListener("click", e=>{
   state.voice=!state.voice; setCoach({voice:state.voice});
@@ -1537,4 +1793,8 @@ $("exSelect").innerHTML = Object.keys(EX).sort((a,b)=>EX[a].name.localeCompare(E
 const auth0=getAuth();
 if(auth0 && auth0.user){ state.user=auth0.user; loadMe(); }
 readLink();
+/* Offline support: saves the app on the phone after the first visit (see sw.js). */
+if("serviceWorker" in navigator && (location.protocol==="https:" || location.hostname==="localhost")){
+  addEventListener("load", ()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
+}
 enterApp();

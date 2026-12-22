@@ -16,6 +16,19 @@ A camera coach for strength training that runs in the phone browser: https://waj
 
 Video is analysed on the device and is never uploaded. The app is a training aid, not medical advice.
 
+## Reliability
+
+- Everything the app needs (pose engine and model, face check, QR codes, fonts, photos) is served from this site, so it doesn't depend on other servers. Versions and licences are in `vendor/`.
+- After the first visit with a workout, it works offline (`sw.js`), and it can be added to the home screen (`manifest.webmanifest`).
+- Camera problems (blocked, busy, missing, no picture, lost mid-workout, playback blocked by Low Power Mode) each get a plain message, and a lost camera pauses the workout so it can be resumed.
+- Downloads show progress and only give up when the connection stalls.
+- Saved data is checked when read, so damaged data can't break the app. If the browser won't save, the app keeps working and says so.
+- Backup, restore and delete-all are in Profile, and an error report can be copied from Help.
+- A Content Security Policy lets only the site's own code run and limits where the page can send data.
+- `tests/run_all.py` runs every browser test in Chrome, Firefox and WebKit (Safari's engine). GitHub Actions runs them on every push.
+
+What is still not covered: tests on real phones and real bodies, and a check of the form judgements against a trainer's.
+
 ## Code
 
 - `index.html`: page markup
@@ -31,6 +44,9 @@ No build step. Serve the folder with any static server.
 - `npm test`: unit tests for the data and the pose and scoring maths (Node 20 or later)
 - `npm run serve`, then `npm run test:e2e` in another terminal: browser test with a fake camera and simulated poses (needs Python Playwright, Chrome and ffmpeg)
 - `python3 tests/e2e_nav.py` (server running): navigation, Help and tours
+- `python3 tests/e2e_fail.py`: breaks things on purpose (camera, downloads, damaged data, odd links)
+- `python3 tests/e2e_offline.py`, `tests/e2e_csp.py`, `tests/a11y.py`: offline use, security policy, accessibility
+- `python3 tests/run_all.py`: all of the above in all three browsers
 - `python3 tests/e2e_ai.py` (server running; `RELAY=1` for relay mode): photos and AI feedback with the APIs faked
 
 Photos in `img/` are from Unsplash (Unsplash License), credited in the app's Help page.

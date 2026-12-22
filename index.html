@@ -3,7 +3,18 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Only this site's own code may run, and the page may only talk to the account server and Claude's API.
+     When the AI relay is deployed, add its address to connect-src. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; font-src 'self'; connect-src 'self' https://atlas-api.wajdizaghouani.com https://api.anthropic.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#E8EBEE">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-64.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Form check">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>Form check</title>
 <meta name="description" content="Camera coach for strength training. Counts reps, corrects form out loud, runs guided workouts with rest timers, and adapts targets to your goal and level. Works for gym machines, dumbbells and bodyweight moves.">
 <link rel="stylesheet" href="css/app.css">
@@ -52,7 +63,7 @@
       <button class="navback" id="navBack" hidden></button>
       <span class="brand" id="brand">Form check</span>
       <button class="helpbtn" id="helpBtn" aria-label="Help and guides">Help</button>
-      <button class="who" id="whoBtn" aria-label="Open your profile and settings"><span class="av" id="whoAv"></span><span><b id="whoName"></b><small id="whoSub"></small></span></button>
+      <button class="who" id="whoBtn"><span class="av" id="whoAv"></span><span><b id="whoName"></b><small id="whoSub"></small></span></button>
     </div>
     <div class="tab on" id="tab-train">
       <div class="secthead"><h1 id="hello">Train</h1><button class="helpq" data-tour="train" aria-label="Show how this section works">?</button></div>
@@ -150,6 +161,24 @@
           <div class="row"><button class="btn" id="aiKeySave">Save key</button><button class="btn quiet" id="aiKeyDel">Remove key</button></div>
         </details>
       </div>
+      <div class="panel" id="dataPanel">
+        <h3>Your data</h3>
+        <p class="muted small">Everything is stored on this phone. Download a backup now and then, and to move to a new phone. Backups don't include sign-in or API keys.</p>
+        <div class="stack">
+          <button class="btn" id="backupBtn">Download a backup</button>
+          <button class="btn" id="restoreBtn">Restore from a backup</button>
+          <input type="file" id="restoreFile" accept="application/json,.json" hidden>
+          <div class="note" id="restoreAsk" hidden>
+            <p id="restoreText" style="margin:0 0 10px"></p>
+            <div class="row"><button class="btn quiet" id="restoreNo">Cancel</button><button class="btn primary" id="restoreYes">Replace my data</button></div>
+          </div>
+          <button class="btn quiet" id="wipeBtn">Delete all data on this phone</button>
+          <div class="note" id="wipeAsk" hidden style="border-left-color:var(--red)">
+            <p style="margin:0 0 10px">This deletes every profile, workout, setting and saved face on this phone. It can't be undone. Download a backup first if you might want it.</p>
+            <div class="row"><button class="btn quiet" id="wipeNo">Keep my data</button><button class="btn primary" id="wipeYes">Delete everything</button></div>
+          </div>
+        </div>
+      </div>
       <div class="panel">
         <h3>Camera setup</h3>
         <p>Prop the phone about 2 metres away with your whole body in view. Side view reads depth and posture best. Face the camera for lateral raises, or to check knees and shoulder level. The coach detects the view and switches checks. Steep overhead angles don't work.</p>
@@ -216,6 +245,13 @@
         <details><summary>AI coach feedback</summary>
           <p>After a workout, tap Get AI feedback on the report. Claude reads the report's numbers and writes what went well, what to fix and what to change next time. You can ask follow-up questions. On Progress, it can review your recent training.</p>
           <p>It needs either an Atlas sign-in (the Form check AI service, a limited number of reviews per day) or your own Claude API key, set in Profile. Claude can be wrong; it only knows what the camera measured.</p></details>
+        <details><summary>Use it like an app, even offline</summary>
+          <p>Add Form check to your home screen and it opens full screen like an app. On iPhone, open the site in Safari, tap Share, then Add to Home Screen. On Android, open the browser menu and tap Install app or Add to Home screen.</p>
+          <p>After your first workout, the app and its pose model are saved on the phone, so it keeps working without internet. AI feedback and sign-in still need a connection.</p></details>
+        <details><summary>Report a problem</summary>
+          <p>If something goes wrong, the app notes the technical details on this phone. The report holds the app version, your browser and the error messages, with no workout data, names or keys.</p>
+          <p class="muted small" id="errCount"></p>
+          <div class="row"><button class="btn small" id="errCopy">Copy the report</button><button class="btn small quiet" id="errClear">Clear it</button></div></details>
         <details><summary>Privacy</summary>
           <p>Video is analysed on your phone and never uploaded or saved. The replay keeps only the skeleton. History stays on this phone unless you download or share it.</p></details>
       </div>
@@ -281,6 +317,7 @@
     <canvas id="overlay"></canvas>
   </div>
   <div class="loading" id="loading">Loading pose model</div>
+  <button class="tapstart" id="tapStart" hidden>Tap to start the camera</button>
   <div class="hud-top hudhide">
     <select id="exSelect" aria-label="Exercise"></select>
     <button class="hbtn" id="pauseBtn">Pause</button>
@@ -366,6 +403,6 @@
   </div>
 </section>
 
-<script type="module" src="js/app.js?v=20261222b"></script>
+<script type="module" src="js/app.js?v=20261222j"></script>
 </body>
 </html>

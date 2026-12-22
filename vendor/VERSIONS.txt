@@ -1,0 +1,5 @@
+@mediapipe/tasks-vision 0.10.14 Apache-2.0
+@vladmandic/face-api 1.7.15 MIT
+qrcode-generator 1.4.4 MIT
+@fontsource/barlow 5.3.1 OFL-1.1
+@fontsource/barlow-condensed 5.3.1 OFL-1.1

@@ -5,6 +5,9 @@ ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TMP=tempfile.mkdtemp()
 subprocess.run(['ffmpeg','-loglevel','error','-y','-f','lavfi','-i','testsrc=duration=3:size=640x360:rate=25','-pix_fmt','yuv420p',TMP+'/clip.mp4'],check=True)
 from playwright.async_api import async_playwright
+import sys, os as _os
+sys.path.insert(0,_os.path.dirname(_os.path.abspath(__file__)))
+from browsers import launch, after_goto, NAME
 SIM='''
 window.__pose=function(mode,depth){ // depth 0..1 ; mode side|front|frontAsym
   const lm=Array.from({length:33},()=>({x:0.5,y:0.5,visibility:0.1}));
@@ -24,15 +27,14 @@ window.__rep=async function(mode,depth,hold){
 };'''
 async def main():
     async with async_playwright() as p:
-        b=await p.chromium.launch(channel="chrome",args=["--use-fake-device-for-media-stream","--use-fake-ui-for-media-stream","--no-sandbox"])
-        ctx=await b.new_context(viewport={"width":390,"height":844},device_scale_factor=2,permissions=["camera"])
+        b,ctx=await launch(p)
         pg=await ctx.new_page(); errs=[]
         pg.on("pageerror",lambda e:errs.append("PAGEERR "+str(e)))
         async def route(r):
             body=open(os.path.join(ROOT,"js/app.js")).read()+"\nwindow.__t={state,onResults};\n"
             await r.fulfill(body=body,content_type="text/javascript")
         await pg.route("**/js/app.js*",route)
-        await pg.goto("http://localhost:8765/index.html")
+        await pg.goto("http://localhost:8765/index.html"); await after_goto(pg)
         await pg.select_option("#oGoal","muscle"); await pg.uncheck("#oTour"); await pg.click("#oDone")
         await pg.fill("#search","bodyweight squat"); await pg.click('.exrow >> nth=0'); await pg.click("#shStart")
         await pg.wait_for_function("document.getElementById('loading').hidden",timeout=30000)
@@ -66,11 +68,11 @@ async def main():
         await pg.fill("#search","chest press"); await pg.click('.exrow >> nth=0'); await pg.click("#shLink"); await pg.wait_for_timeout(2500)
         print("qr svg:", await pg.evaluate("!!document.querySelector('#qrBox svg')"), await pg.inner_text("#qrUrl"))
         await pg.screenshot(path=TMP+"/15_qr.png"); await pg.click("#qrClose")
-        await pg.goto("http://localhost:8765/index.html?ex=chestpress"); await pg.wait_for_timeout(600)
+        await pg.goto("http://localhost:8765/index.html?ex=chestpress"); await after_goto(pg); await pg.wait_for_timeout(600)
         print("link ex ->", await pg.inner_text("#shName"), "|", (await pg.inner_text("#shTip"))[-60:])
-        await pg.goto("http://localhost:8765/index.html?plan=squat.bb_bench.nope&s=4&r=6&t=90&n=Coach%20Sam"); await pg.wait_for_timeout(600)
+        await pg.goto("http://localhost:8765/index.html?plan=squat.bb_bench.nope&s=4&r=6&t=90&n=Coach%20Sam"); await after_goto(pg); await pg.wait_for_timeout(600)
         print("link plan ->", (await pg.inner_text("#sharedBox")).replace("\n"," | ")[:120])
-        await pg.screenshot(path=TMP+"/16_train.png",full_page=True)
+        await pg.screenshot(path=TMP+"/16_train.png")
         await pg.click('[data-eq="Barbell"]'); print(await pg.inner_text("#count"))
         print("\n".join(errs[:10]) or "no page errors")
         await b.close()

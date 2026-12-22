@@ -1,7 +1,7 @@
-@import url("https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/600.css");
-@import url("https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5/700.css");
-@import url("https://cdn.jsdelivr.net/npm/@fontsource/barlow@5/400.css");
-@import url("https://cdn.jsdelivr.net/npm/@fontsource/barlow@5/600.css");
+@font-face{font-family:"Barlow";font-weight:400;font-style:normal;font-display:swap;src:url("../vendor/fonts/barlow-latin-400-normal.woff2") format("woff2")}
+@font-face{font-family:"Barlow";font-weight:600;font-style:normal;font-display:swap;src:url("../vendor/fonts/barlow-latin-600-normal.woff2") format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-weight:600;font-style:normal;font-display:swap;src:url("../vendor/fonts/barlow-condensed-latin-600-normal.woff2") format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-weight:700;font-style:normal;font-display:swap;src:url("../vendor/fonts/barlow-condensed-latin-700-normal.woff2") format("woff2")}
 :root{
   --bg:#E8EBEE; --surface:#FFFFFF; --ink:#101B2D; --muted:#4F5C73; --line:#C6CED8;
   --red:#C92D1C; --blue:#1B56B8; --yellow:#F0B400; --green:#157F4A;
@@ -93,6 +93,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 .aiask{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end;margin-top:12px}
 .aiq{font-weight:600;margin:12px 0 4px}
 .keybox summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer}
+.tapstart{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:7;min-height:64px;padding:0 26px;border-radius:16px;border:0;background:var(--red);color:#fff;font-family:var(--display);font-weight:700;font-size:24px}
 /* panels */
 .panel{background:var(--surface);border-radius:16px;padding:16px;margin:0 0 12px;border:1px solid var(--line)}
 .panel.pick{background:var(--ink);color:#fff;border-color:var(--ink)}

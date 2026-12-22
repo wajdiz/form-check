@@ -1,16 +1,18 @@
 # Browser check of navigation, Help and guided tours. Needs `npm run serve` running.
 import asyncio, os, tempfile
 from playwright.async_api import async_playwright
+import sys, os as _os
+sys.path.insert(0,_os.path.dirname(_os.path.abspath(__file__)))
+from browsers import launch, after_goto, NAME
 TMP=tempfile.mkdtemp(); URL="http://localhost:8765/index.html"
 async def main():
     async with async_playwright() as p:
-        b=await p.chromium.launch(channel="chrome",args=["--use-fake-device-for-media-stream","--use-fake-ui-for-media-stream","--no-sandbox"])
-        ctx=await b.new_context(viewport={"width":390,"height":844},device_scale_factor=2,permissions=["camera"])
+        b,ctx=await launch(p)
         pg=await ctx.new_page(); errs=[]
         pg.on("pageerror",lambda e:errs.append("PAGEERR "+str(e)))
         tab=lambda: pg.evaluate("document.querySelector('.tab.on').id")
         scr=lambda: pg.evaluate("document.querySelector('.screen.active').id")
-        await pg.goto(URL); await pg.fill("#oName","Wajdi"); await pg.click("#oDone")
+        await pg.goto(URL); await after_goto(pg); await pg.fill("#oName","Wajdi"); await pg.click("#oDone")
         await pg.wait_for_selector("#tour:not([hidden])",timeout=5000)
         n=0
         while await pg.is_visible("#tour"):

@@ -5,6 +5,11 @@
   "scripts": {
     "test": "node --test tests/unit.test.mjs server/ai-relay/test/relay.test.mjs",
     "serve": "python3 -m http.server 8765",
-    "test:e2e": "python3 tests/e2e.py"
+    "test:e2e": "python3 tests/e2e.py",
+    "test:a11y": "python3 tests/a11y.py",
+    "test:all": "npm test && python3 tests/run_all.py"
+  },
+  "devDependencies": {
+    "axe-core": "4.14.1"
   }
 }
