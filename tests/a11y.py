@@ -26,6 +26,7 @@ async def main():
             await scan(pg,t)
         await pg.click("#helpBtn"); await pg.evaluate("document.querySelectorAll('#tab-help details').forEach(d=>d.open=true)"); await scan(pg,"help")
         await pg.click('[data-tab="coach"]'); await pg.click("#goLogin"); await scan(pg,"sign-in"); await pg.click("#loginBack")
+        await pg.evaluate("localStorage.setItem('formcheck-autotours','false')")   # the tour screen was scanned above
         await pg.click('[data-tab="train"]'); await pg.click("#pickBox [data-prog]")
         await pg.wait_for_function("document.getElementById('loading').hidden", timeout=60000)
         if await pg.is_visible("#tour"): await pg.click("#tSkip")
