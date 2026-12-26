@@ -19,7 +19,9 @@ async def main():
         await pg.goto(URL); await after_goto(pg); await scan(pg,"setup")
         await pg.fill("#oName","Sam"); await pg.click("#oDone"); await pg.wait_for_selector("#tour:not([hidden])"); await scan(pg,"tour")
         await pg.click("#tSkip"); await scan(pg,"train")
-        await pg.click(".exrow >> nth=0"); await scan(pg,"exercise"); await pg.click("#shClose")
+        await pg.click(".exrow >> nth=0"); await pg.wait_for_function("(()=>{const m=document.querySelector('#shFig .d3msg');return !m||m.hidden})()",timeout=30000); await scan(pg,"exercise with 3D demo"); await pg.click("#shClose")
+        await pg.click("#libOpen"); await pg.wait_for_function("/exercises/.test(document.getElementById('libCount').textContent)",timeout=15000); await scan(pg,"3D library")
+        await pg.click(".exrow[data-clip] >> nth=0"); await pg.wait_for_function("document.querySelector('#libDemo .d3msg').hidden",timeout=30000); await scan(pg,"3D library demo"); await pg.click("#libClose"); await pg.click("#navBack")
         for t in ["programs","progress","coach"]:
             await pg.click(f'[data-tab="{t}"]'); await pg.wait_for_timeout(500)
             if await pg.is_visible("#tour"): await pg.click("#tSkip")

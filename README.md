@@ -16,6 +16,10 @@ A camera coach for strength training that runs in the phone browser: https://waj
 
 Video is analysed on the device and is never uploaded. The app is a training aid, not medical advice.
 
+## 3D demos
+
+Exercises with a close match show a 3D demo from the [TalktoFit 3D exercise library](https://github.com/cihataykas/talktofit-3d-exercises) (MIT licence) in place of the drawings: man or woman, normal or slow, and common mistakes next to good form. `MAP3D` in `js/data.js` links Form check exercises to clips; the 3D library page lists all 680 clips. The data lives in `3d/` and loads only when a demo opens. To update it, copy the upstream `data` folder into `3d/`, rebuild the player bundle (`web/src/player` with three.js, via esbuild, into `vendor/talktofit/player.js`) and run `python3 tools/library3d.py`.
+
 ## Reliability
 
 - Everything the app needs (pose engine and model, face check, QR codes, fonts, photos) is served from this site, so it doesn't depend on other servers. Versions and licences are in `vendor/`.

@@ -3,3 +3,5 @@
 qrcode-generator 1.4.4 MIT
 @fontsource/barlow 5.3.1 OFL-1.1
 @fontsource/barlow-condensed 5.3.1 OFL-1.1
+talktofit-3d-exercises f28f0b3bc43bdb826dd366a48aceba1b00261d20 MIT
+three 0.188.0 MIT

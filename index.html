@@ -83,6 +83,11 @@
       <div class="chips" id="eqChips" role="group" aria-label="Equipment and tier"></div>
       <p class="muted small" id="count" style="margin:4px 0"></p>
       <div class="exlist" id="exList"></div>
+      <div class="panel" id="libPanel">
+        <h3>3D exercise library</h3>
+        <p class="muted small">680 exercises shown on a 3D body you can turn, slow down, and switch between good form and common mistakes. Watch a move before you try it.</p>
+        <button class="btn wide" id="libOpen">Browse the 3D library</button>
+      </div>
       <p class="muted small" style="margin-top:14px">Plate 1 marks the most effective moves for most goals. Plate 2 is solid support work. Plate 3 is lower value or hard to judge from video. This is a general ranking, not medical advice.</p>
     </div>
 
@@ -185,6 +190,17 @@
         <p class="muted small" style="margin:0">Video is analysed on this phone and never uploaded. The app judges body position, not the load. It is a training aid, not medical advice.</p>
       </div>
     </div>
+    <div class="tab" id="tab-library">
+      <div class="secthead"><h1>3D library</h1></div>
+      <p class="muted intro">680 exercises on a 3D body. Tap one to watch it. Exercises marked "Camera check" can also be started with live form correction.</p>
+      <input class="inp" id="libSearch" type="search" placeholder="Search: lunge, row, plank" aria-label="Search the 3D library" style="margin:0 0 10px">
+      <div class="chips" id="libRegion" role="group" aria-label="Body area"></div>
+      <div class="chips" id="libKind" role="group" aria-label="Equipment"></div>
+      <p class="muted small" id="libCount" style="margin:4px 0"></p>
+      <div class="exlist" id="libList"></div>
+      <p class="muted small" style="margin-top:14px">3D exercises from the TalktoFit 3D exercise library by Mustafa Cihat Aykaş, MIT licence. Movements were rebuilt from side-view films, so depth is an estimate, and muscle colours are a guide, not a measurement.</p>
+    </div>
+
     <div class="tab" id="tab-help">
       <img class="hero" src="img/trainer.jpg" alt="A coach and a client going through a training plan" loading="lazy">
       <div class="secthead"><h1>Help</h1></div>
@@ -245,6 +261,9 @@
         <details><summary>AI coach feedback</summary>
           <p>After a workout, tap Get AI feedback on the report. Claude reads the report's numbers and writes what went well, what to fix and what to change next time. You can ask follow-up questions. On Progress, it can review your recent training.</p>
           <p>It needs either an Atlas sign-in (the Form check AI service, a limited number of reviews per day) or your own Claude API key, set in Profile. Claude can be wrong; it only knows what the camera measured.</p></details>
+        <details><summary>3D demos</summary>
+          <p>Exercises with a 3D demo show a 3D body instead of the drawings. Drag to turn it, tap a muscle to highlight it, pick Slow to watch closely, and tap a common mistake to see how it looks next to good form. Man or Woman switches the body.</p>
+          <p>The 3D library on the Train tab has 680 exercises. The ones marked "Camera check" can be started with live form correction; the rest are to watch and learn. Each demo downloads the first time you open it and is then saved on the phone.</p></details>
         <details><summary>Use it like an app, even offline</summary>
           <p>Add Form check to your home screen and it opens full screen like an app. On iPhone, open the site in Safari, tap Share, then Add to Home Screen. On Android, open the browser menu and tap Install app or Add to Home screen.</p>
           <p>After your first workout, the app and its pose model are saved on the phone, so it keeps working without internet. AI feedback and sign-in still need a connection.</p></details>
@@ -256,7 +275,7 @@
           <p>Video is analysed on your phone and never uploaded or saved. The replay keeps only the skeleton. History stays on this phone unless you download or share it.</p></details>
       </div>
       <p class="muted small" style="margin-top:14px">Form check is a training aid, not medical advice. Stop if anything hurts.</p>
-      <p class="muted small credits">Photos from Unsplash by Aiden Craver, Samuel Girven, Cathy Pham, Vitaly Gariev and Ahmed Zalabany.</p>
+      <p class="muted small credits">Photos from Unsplash by Aiden Craver, Samuel Girven, Cathy Pham, Vitaly Gariev and Ahmed Zalabany. 3D exercises from the TalktoFit 3D exercise library by Mustafa Cihat Aykaş (MIT licence), drawn with three.js (MIT licence).</p>
     </div>
   </div>
   <nav class="tabs" role="tablist" aria-label="Sections">
@@ -298,6 +317,15 @@
       <button class="btn wide" id="shAdd">Add to my program</button>
       <div class="row"><button class="btn quiet" id="shVideo">Analyse a video</button><button class="btn quiet" id="shLink">Link and QR code</button></div>
     </div>
+  </div>
+</div>
+
+<div class="backdrop" id="libBack" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="libName">
+    <div class="sheethead"><h2 id="libName"></h2><button class="btn small quiet" id="libClose">Close</button></div>
+    <p class="muted small" id="libMeta" style="margin:0"></p>
+    <div id="libDemo"></div>
+    <div class="stack" id="libActions"></div>
   </div>
 </div>
 
@@ -403,6 +431,6 @@
   </div>
 </section>
 
-<script type="module" src="js/app.js?v=20261222j"></script>
+<script type="module" src="js/app.js?v=20261226a"></script>
 </body>
 </html>

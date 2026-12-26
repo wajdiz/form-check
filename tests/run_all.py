@@ -9,6 +9,7 @@ SUITES = {  # which tests run in which browsers
     "e2e_fail.py": ["chromium", "firefox", "webkit"],
     "e2e_offline.py": ["chromium", "firefox"],
     "e2e_csp.py": ["chromium", "firefox", "webkit"],
+    "e2e_3d.py": ["chromium", "firefox", "webkit"],
     "a11y.py": ["chromium"],
 }
 browsers = sys.argv[1:] or ["chromium", "firefox", "webkit"]

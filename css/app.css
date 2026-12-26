@@ -231,3 +231,21 @@ th{font-size:14px;color:var(--muted);font-weight:600}
 .events .btn{text-align:left;font-weight:400}
 @media (max-width:380px){.stats{grid-template-columns:repeat(2,1fr)}h1{font-size:38px}}
 @media (prefers-reduced-motion:no-preference){.rom span{transition:height .08s linear}}
+
+/* 3D demos */
+.d3{position:relative;margin:12px 0 8px;border-radius:16px;overflow:hidden;background:radial-gradient(ellipse at 50% 85%,#fff 0,#dde3ea 70%);border:1px solid var(--line)}
+.d3c{display:block;width:100%;height:min(62vh,400px);touch-action:none}
+.d3msg{position:absolute;inset:auto 12px 12px;margin:0;padding:8px 12px;border-radius:10px;background:var(--surface);font-size:15px;color:var(--muted)}
+.d3msg[hidden]{display:none}
+.d3bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;margin:0 0 8px}
+.seg{display:flex;border:2px solid var(--line);border-radius:999px;overflow:hidden;background:var(--surface)}
+.seg button{min-height:40px;padding:0 12px;border:0;background:none;font-size:15px;font-weight:600;color:var(--ink)}
+.seg button+button{border-left:2px solid var(--line)}
+.seg button[aria-pressed="true"]{background:var(--ink);color:#fff}
+.d3forms{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 6px}
+.d3forms .chip.good[aria-pressed="true"]{background:var(--green);border-color:var(--green)}
+.d3forms .chip.bad{white-space:normal;text-align:left}
+.d3forms .chip.bad[aria-pressed="true"]{background:var(--red);border-color:var(--red)}
+.d3muscles{margin:4px 0 0}
+.exrow .tag{flex:none;font-size:13px;font-weight:600;color:var(--green);border:2px solid var(--green);border-radius:999px;padding:2px 8px}
+#libList{display:grid;gap:8px}

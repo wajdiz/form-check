@@ -1,6 +1,7 @@
-import {REF, EX, BWBASE, GOALS, LEVELS, PLACES, PROGRAMS, tierOf, catOf, eqOf, noGear, eqLabel, CATS} from "./data.js";
+import {REF, EX, BWBASE, MAP3D, GOALS, LEVELS, PLACES, PROGRAMS, tierOf, catOf, eqOf, noGear, eqLabel, CATS} from "./data.js";
 import {smooth, metrics, normalize, track, pkeyOf, steadyOf, LIMB, progressOf, scoreRep, classify} from "./pose.js";
 import {requestBody} from "../server/ai-relay/prompt.js";
+import {mountDemo, loadLibrary, REGIONS, KINDS} from "./demo3d.js";
 
 const $ = id => document.getElementById(id);
 /* Libraries and models are served from this site (vendor/, versions in vendor/VERSIONS.txt), so the app does not depend on outside servers. */
@@ -838,7 +839,7 @@ function showScreen(id){
   document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("active", s.id===id));
 }
 /* ---------- navigation: sections, back button and the phone's back gesture ---------- */
-const TABNAME={train:"Train", programs:"Programs", progress:"Progress", coach:"Profile", help:"Help"};
+const TABNAME={train:"Train", programs:"Programs", progress:"Progress", coach:"Profile", help:"Help", library:"3D library"};
 const nav={tab:"train", stack:[], guard:false};
 /* One extra history entry is kept so the phone's back gesture lands in the app, which then goes back one step itself. */
 /* Browsers skip history entries added without a tap when the person presses back, so the entry is only added during a tap. */
@@ -868,6 +869,7 @@ function goBack(){
   if(tour.on){ endTour(); return true; }
   if(!$("qrBack").hidden){ $("qrBack").hidden=true; return true; }
   if(!$("sheetBack").hidden){ keepWeight(); closeSheet(); return true; }
+  if(!$("libBack").hidden){ closeLib(); return true; }
   const scr=document.querySelector(".screen.active").id;
   if(scr==="active"){
     if(!state.running && !$("active").classList.contains("enroll")){ state.loadToken++; $("tapStart").hidden=true; stopStream(); showScreen("app"); toast("Workout cancelled."); return true; }
@@ -1194,12 +1196,13 @@ function renderAll(){
   if(on==="tab-train") renderTrain();
   else if(on==="tab-programs") renderPrograms();
   else if(on==="tab-progress") renderProgress();
+  else if(on==="tab-library") renderLibrary();
   else if(on==="tab-help"){ $("autoTours").checked=autoToursOn(); renderErrCount(); }
   else renderCoach();
 }
 
 /* ---------- error log, backup and restore ---------- */
-const APP_VERSION="2026.12.22";
+const APP_VERSION="2026.12.26";
 /* Unexpected errors are kept on the phone (no personal data) so a person can send a report. */
 function logError(kind, msg, stack){
   const list=ls.get("formcheck-errors",[]), log=Array.isArray(list)?list:[];
@@ -1421,7 +1424,7 @@ function openSheet(k){
   $("shPlate").className="plate t"+t; $("shPlate").textContent=t;
   $("shName").textContent=EX[k].name;
   $("shMeta").textContent=`${catOf(k)}, ${eqLabel(k)}`;
-  $("shFig").innerHTML=thumbs(k);
+  showFigure(k);
   $("shTip").textContent=EX[k].tip + (BWBASE[k] ? ` Form checks for this move are the ones for the ${EX[BWBASE[k]].name.toLowerCase()} pattern.` : "");
   $("shDose").innerHTML=[[d.sets,"sets"],[d.reps,"reps"],[d.rest+" s","rest"]].map(([v,l])=>`<div><b>${v}</b><span>${l}</span></div>`).join("");
   const a=advice(last);
@@ -1436,7 +1439,54 @@ function openSheet(k){
   $("sheetBack").hidden=false;
   $("shStart").focus();
 }
-function closeSheet(){ $("sheetBack").hidden=true; sheetKey=null; }
+function closeSheet(){ $("sheetBack").hidden=true; sheetKey=null; demo?.dispose(); demo=null; }
+
+/* ---------- 3D demos ---------- */
+let demo=null, libDemo=null;
+const body3d=()=>ls.get("formcheck-3dbody")==="female"?"female":"male";
+function demoOpts(onFailHost, fallback){
+  return {sex:body3d(), onSex:s=>ls.set("formcheck-3dbody",s),
+    onFail:(e,text)=>{ if(fallback){ demo?.dispose(); demo=null; onFailHost.innerHTML=`<p class="note">${esc(text)}</p>`+fallback; } }};
+}
+function showFigure(k){
+  demo?.dispose(); demo=null;
+  const id=MAP3D[k];
+  if(!id){ $("shFig").innerHTML=thumbs(k); return; }
+  demo=mountDemo($("shFig"), id, demoOpts($("shFig"), thumbs(k)));
+}
+const REV3D={};
+for(const [k,id] of Object.entries(MAP3D)) (REV3D[id]??=[]).push(k);
+const lf={q:"", region:"", kind:""};
+let libItems=null;
+async function renderLibrary(){
+  $("libRegion").innerHTML = chip("lreg","","All areas",lf.region==="") + REGIONS.map(r=>chip("lreg",r,r,lf.region===r)).join("");
+  $("libKind").innerHTML = KINDS.map(k=>chip("lkind",k,k,lf.kind===k)).join("") + chip("lcam","1","Camera check",lf.kind==="cam");
+  if(!libItems){
+    $("libCount").textContent="Loading the library…";
+    try{ libItems=await loadLibrary(); }
+    catch(e){ $("libCount").textContent = navigator.onLine===false ? "You're offline. The library list loads the first time you open it with a connection." : "The library couldn't load. Check your connection and try again."; $("libList").innerHTML=""; return; }
+  }
+  const q=lf.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const list=libItems.filter(x=>(!lf.region || x.region===lf.region)
+    && (!lf.kind || (lf.kind==="cam" ? !!REV3D[x.id] : x.kind===lf.kind))
+    && q.every(w=>(x.name+" "+x.kind+" "+(x.muscles||[]).join(" ")).toLowerCase().includes(w)));
+  $("libCount").textContent = list.length ? list.length+" exercises" : "No exercises match. Clear a filter or shorten the search.";
+  $("libList").innerHTML = list.map(x=>`<button class="exrow" data-clip="${esc(x.id)}"><span class="nm">${esc(x.name)}<small>${esc(x.kind)}, ${esc((x.muscles||[]).slice(0,2).join(", ")||x.region)}</small></span>${REV3D[x.id]?`<span class="tag">Camera check</span>`:""}<span class="go" aria-hidden="true">+</span></button>`).join("");
+}
+function openLib(id){
+  const x=libItems?.find(i=>i.id===id); if(!x) return;
+  $("libName").textContent=x.name;
+  $("libMeta").textContent=`${x.kind}. Works: ${(x.muscles||[]).join(", ")||x.region}.`;
+  const keys=REV3D[id]||[];
+  $("libActions").innerHTML = keys.length
+    ? keys.map(k=>`<button class="btn primary wide" data-libex="${k}">Train with camera check${keys.length>1?": "+esc(EX[k].name):""}</button>`).join("")
+    : `<p class="muted small" style="margin:0">Watch only: Form check doesn't count reps or check form for this exercise yet.</p>`;
+  libDemo?.dispose();
+  libDemo=mountDemo($("libDemo"), id, demoOpts($("libDemo"), null));
+  $("libBack").hidden=false;
+  $("libClose").focus();
+}
+function closeLib(){ $("libBack").hidden=true; libDemo?.dispose(); libDemo=null; }
 function keepWeight(){
   if(!sheetKey || $("shWeightField").hidden) return;
   const w=parseFloat($("shWeight").value), m=weights();
@@ -1592,6 +1642,19 @@ $("catChips").addEventListener("click", onChip);
 $("eqChips").addEventListener("click", onChip);
 $("exList").addEventListener("click", e=>{ const b=e.target.closest("[data-ex]"); if(b) openSheet(b.dataset.ex); });
 $("shClose").addEventListener("click", ()=>{ keepWeight(); closeSheet(); });
+$("libOpen").addEventListener("click", ()=>showTab("library"));
+$("libSearch").addEventListener("input", e=>{ lf.q=e.target.value; renderLibrary(); });
+for(const id of ["libRegion","libKind"]) $(id).addEventListener("click", e=>{
+  const b=e.target.closest(".chip"); if(!b) return;
+  if("lreg" in b.dataset) lf.region=b.dataset.lreg;
+  if("lkind" in b.dataset) lf.kind = lf.kind===b.dataset.lkind ? "" : b.dataset.lkind;
+  if("lcam" in b.dataset) lf.kind = lf.kind==="cam" ? "" : "cam";
+  renderLibrary();
+});
+$("libList").addEventListener("click", e=>{ const b=e.target.closest("[data-clip]"); if(b) openLib(b.dataset.clip); });
+$("libClose").addEventListener("click", closeLib);
+$("libActions").addEventListener("click", e=>{ const b=e.target.closest("[data-libex]"); if(b){ closeLib(); openSheet(b.dataset.libex); } });
+$("libBack").addEventListener("click", e=>{ if(e.target===$("libBack")) closeLib(); });
 let videoFor=null;
 function pickVideo(k){ videoFor=k; $("videoFile").value=""; $("videoFile").click(); }
 $("videoFile").addEventListener("change", e=>{

@@ -135,3 +135,18 @@ test("the exercise guesser recognises a squat and gives up on stillness", ()=>{
   const still=Array.from({length:40},()=>{ const m=measure("side",0); return {knee:m.knee,elbow:m.elbow,hip:m.hip,raise:m.raise,lean:m.lean,lift:m.lift,drift:m.drift,wristUp:0}; });
   assert.equal(classify(still),null);
 });
+
+test("every 3D demo link points to a real clip, and the library lists them all", async ()=>{
+  const fs=await import("node:fs");
+  const {MAP3D}=await import("../js/data.js");
+  const cat=JSON.parse(fs.readFileSync(new URL("../3d/catalog.json", import.meta.url)));
+  const lib=JSON.parse(fs.readFileSync(new URL("../3d/library.json", import.meta.url)));
+  const ids=new Set(cat.map(c=>c.id));
+  for(const [k,id] of Object.entries(MAP3D)){
+    assert.ok(EX[k], "unknown exercise "+k);
+    assert.ok(ids.has(id), "unknown clip "+id);
+    for(const s of ["male","female"]) assert.ok(fs.existsSync(new URL(`../3d/clips/${id}-${s}.bin`, import.meta.url)), id+" "+s);
+  }
+  assert.equal(lib.length, cat.length);
+  assert.deepEqual(new Set(lib.map(x=>x.id)), ids);
+});
