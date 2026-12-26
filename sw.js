@@ -2,7 +2,7 @@
    App code (html, css, js): network first, so people always get the latest version when online, with the saved copy when offline.
    Libraries, models, photos, fonts and icons: saved on first use and served from the phone after that.
    Other websites (Anthropic, the AI relay, the account server) are never cached. */
-const VERSION = "fc-2026-12-26a";
+const VERSION = "fc-2026-12-26b";
 /* 3D demos are large, so they live in their own cache that survives app updates and keeps only the most recent ones. */
 const D3 = "fc-3d-1", D3MAX = 240;
 const SHELL = ["./", "./index.html", "./css/app.css", "./js/app.js", "./js/data.js", "./js/pose.js", "./js/demo3d.js",

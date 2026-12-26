@@ -1476,7 +1476,7 @@ async function renderLibrary(){
 function openLib(id){
   const x=libItems?.find(i=>i.id===id); if(!x) return;
   $("libName").textContent=x.name;
-  $("libMeta").textContent=`${x.kind}. Works: ${(x.muscles||[]).join(", ")||x.region}.`;
+  $("libMeta").textContent=x.kind+(REV3D[x.id]?". Form check can also count reps and check your form for this one.":".");
   const keys=REV3D[id]||[];
   $("libActions").innerHTML = keys.length
     ? keys.map(k=>`<button class="btn primary wide" data-libex="${k}">Train with camera check${keys.length>1?": "+esc(EX[k].name):""}</button>`).join("")
