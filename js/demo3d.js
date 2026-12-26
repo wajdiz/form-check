@@ -1,6 +1,7 @@
 /* 3D exercise demos, from the TalktoFit 3D exercise library (MIT licence).
    The player and three.js load only when a demo is first shown. */
-const DATA = "3d";
+/* Absolute address, so other sites (the muscle program on wajdizaghouani.com) can load the demos from here. */
+const DATA = new URL("../3d", import.meta.url).href;
 let lib = null, catalog = null, catalogLoad = null;
 
 export function webglOK(){
